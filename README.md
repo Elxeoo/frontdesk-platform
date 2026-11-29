@@ -88,7 +88,7 @@ When every Argo CD Application reports `Synced` and `Healthy`
 | `infra/` | k3d cluster config, Terraform modules and Azure Pipelines definitions |
 | `.github/` | GitHub Actions workflows and Dependabot |
 | `scripts/` | Smoke test |
-| `docs/` | Contracts, architecture diagrams, decision records |
+| `docs/` | Contracts, architecture diagrams, decision records, [runbooks](docs/runbooks/k8s-triage.md) |
 
 ## Decisions
 
