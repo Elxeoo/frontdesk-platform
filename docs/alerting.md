@@ -79,7 +79,7 @@ Not shown: this drill ran before the Telegram receiver existed, so the page did 
 | Alerts | Decision | Reason |
 | --- | --- | --- |
 | `KubeControllerManagerDown`, `KubeSchedulerDown`, `KubeProxyDown`, `etcd*` | Turned off in [`values.yaml`](../platform/monitoring/values.yaml) | k3s binds these components' metrics to 127.0.0.1 and a single server keeps state in SQLite, so the targets would always be down |
-| `Watchdog` | Not to the phone; planned for an external heartbeat | It always fires to prove the alert pipeline works; its silence is the signal |
+| `Watchdog` | Not to the phone; to the outside heartbeat every minute | It always fires to prove the alert pipeline works; its silence is the signal |
 | `InfoInhibitor` | Never notifies | It exists only to hold back `info` alerts while nothing more severe fires |
 | `NodeMemoryMajorPagesFaults`, `NodeDiskIOSaturation` and the other node-exporter alerts | UI only | The three k3d nodes are containers on one WSL kernel, so node metrics describe the laptop, not the service. Both were pending on 29 November |
 | `CPUThrottlingHigh` | UI only | Small CPU limits throttle some pods, Grafana among them at start-up; no guest notices |
@@ -99,13 +99,13 @@ Alertmanager counts each notification it could not deliver in
 ships `AlertmanagerFailedToSendAlerts` (more than 1% of one integration's notifications failed over
 15 minutes, for 5 minutes, severity `warning`).
 
-The catch: an alert that says "Telegram is broken" cannot travel over Telegram. The proposal is to
-report it through the other path, by silencing the heartbeat:
+The catch: an alert that says "Telegram is broken" cannot travel over Telegram. It is reported
+through the other path instead, by silencing the heartbeat
+([`alertmanager-routing.yaml`](../platform/monitoring/config/alertmanager-routing.yaml)):
 
 ```yaml
-# Proposed, not applied: spec.inhibitRules of an AlertmanagerConfig.
 # While Telegram deliveries fail, Watchdog is held back, the outside heartbeat stops,
-# and the heartbeat service raises the alarm over its own channel (e-mail).
+# and the heartbeat service raises the alarm over its own channel.
 inhibitRules:
   - sourceMatch:
       - name: alertname
@@ -120,10 +120,20 @@ inhibitRules:
 For a pager that sends a few messages a day, a ratio over 15 minutes is enough: a single failed
 message out of a handful is far above 1%.
 
-**Not built yet, because there is no second channel.** The Telegram receiver exists, so the
-`telegram` counter can now rise, but without the heartbeat there is nowhere to report the failure.
-The rule belongs with the heartbeat; the drill then is to revoke the bot token and see the
-heartbeat go silent.
+## Heartbeat
+
+`Watchdog` is routed to a healthchecks.io check every minute (`groupInterval` and `repeatInterval`
+of 1 minute); the ping URL is in the `alertmanager-heartbeat` Secret (`make heartbeat-secret`),
+because anyone holding it could report a healthy cluster. The check expects a ping every 5 minutes
+with 5 minutes of grace, so it reports the cluster down about 10 minutes after the last ping, over
+Telegram and e-mail. On 29 November the check turned green within minutes of the Secret being
+created.
+
+Stopping the cluster on purpose also stops the pings, so the check is paused on healthchecks.io
+before `k3d cluster stop`; the first ping after the restart resumes it.
+
+Not tested yet: the inhibit rule. Proving it means breaking Telegram delivery, for example by
+revoking the bot token, and watching the heartbeat go silent.
 
 ## Check
 
