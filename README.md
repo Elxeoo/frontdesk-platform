@@ -67,9 +67,13 @@ make up
 When every Argo CD Application reports `Synced` and `Healthy`
 (`kubectl get applications -n argocd`), open http://frontdesk.localhost.
 
+Grafana is reachable only through a port-forward:
+`kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80`, then http://localhost:3000 as `admin`
+with the password from `kubectl get secret -n monitoring grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d`.
+
 | Command | What it does |
 | --- | --- |
-| `make up` | Creates the k3d cluster, installs CloudNativePG and Argo CD with Helm, and applies the root Application; Argo CD deploys everything else from Git |
+| `make up` | Creates the k3d cluster, installs CloudNativePG and Argo CD with Helm, creates the Grafana admin Secret, and applies the root Application; Argo CD deploys everything else from Git |
 | `make down` | Deletes the local cluster |
 | `make test` | Runs the application tests; database tests are skipped unless `TEST_DATABASE_URL` is set |
 | `make lint` | Checks the code with ruff and renders the Kubernetes manifests |
@@ -84,7 +88,7 @@ When every Argo CD Application reports `Synced` and `Healthy`
 | `app/` | API, nightly audit job, database migrations, application tests |
 | `web/` | Reception screen |
 | `deploy/` | Kustomize base and overlays for the application |
-| `platform/` | Argo CD Applications for the cluster components, Kyverno policies |
+| `platform/` | Argo CD Applications for the cluster components, Kyverno policies, monitoring values and rules |
 | `infra/` | k3d cluster config, Terraform modules and Azure Pipelines definitions |
 | `.github/` | GitHub Actions workflows and Dependabot |
 | `scripts/` | Smoke test |
