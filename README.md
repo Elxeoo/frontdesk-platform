@@ -5,7 +5,7 @@ policy-as-code, GitOps delivery, SLO-based canary releases, and Azure infrastruc
 Terraform and Azure Pipelines.
 
 > **Status:** work in progress. The application runs on a local Kubernetes cluster and is delivered by
-> GitOps from this repository. Network policy, observability, canary releases and AKS come next (see
+> GitOps from this repository. Network policy, SLO alerts and dashboards, canary releases and AKS come next (see
 > [Roadmap](#roadmap)). Only what is listed under [What works today](#what-works-today) has been built
 > and run.
 
@@ -29,6 +29,7 @@ application often, without putting check-in at risk?
 | Admission | Kyverno admits our images only when the release workflow on `main` signed them; in the `frontdesk` namespace it also rejects images tagged `latest` and containers without CPU and memory limits, and the namespace enforces the restricted Pod Security Standard |
 | Delivery | Argo CD follows `platform/argocd/` (app of apps, including Argo CD itself); sync waves start the database, then migrations, then the api and the screen; a bot PR promotes each new image digest |
 | Traffic | Traefik implements Gateway API; one HTTPRoute serves `frontdesk.localhost` |
+| Observability | kube-prometheus-stack from Argo CD; Prometheus scrapes the api's OpenTelemetry metrics; SLIs, objectives and error budget in [docs/slo.md](docs/slo.md); which alerts should page in [docs/alerting.md](docs/alerting.md) (no alert is delivered to a phone yet) |
 | Azure | Terraform state in Azure Storage with Entra ID access and a subscription budget alert; Azure Pipelines applies the network module through Workload Identity Federation, with an approval before apply |
 
 ## How a change reaches the cluster
