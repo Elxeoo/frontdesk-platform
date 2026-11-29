@@ -1,0 +1,35 @@
+# Prune stays off for the same reason as cnpg: the chart ships the Rollout and AnalysisRun CRDs,
+# and deleting a CRD deletes every Rollout, which would take the api down.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argo-rollouts
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://argoproj.github.io/argo-helm
+    chart: argo-rollouts
+    targetRevision: 2.43.12
+    helm:
+      releaseName: argo-rollouts
+      valuesObject:
+        controller:
+          # Two replicas only elect a leader between them; one is enough on a laptop cluster.
+          replicas: 1
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 500m
+              memory: 256Mi
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argo-rollouts
+  syncPolicy:
+    automated:
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
