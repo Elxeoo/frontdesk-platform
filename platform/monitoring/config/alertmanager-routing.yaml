@@ -1,0 +1,25 @@
+apiVersion: monitoring.coreos.com/v1alpha1
+kind: AlertmanagerConfig
+metadata:
+  name: phone
+  namespace: monitoring
+spec:
+  route:
+    receiver: drop
+    groupBy: ["alertname", "namespace"]
+    routes:
+      - receiver: telegram
+        matchers:
+          - name: alertname
+            matchType: "=~"
+            value: "KubePodCrashLooping|KubeJobFailed|NightAuditNotSucceeded|ApiErrorBudgetBurn|FrontDeskEdgeProbeFailing"
+  receivers:
+    - name: drop
+    - name: telegram
+      telegramConfigs:
+        # The token stays out of Git; make telegram-secret creates this Secret by hand.
+        - botToken:
+            name: alertmanager-telegram
+            key: bot-token
+          chatID: 6066366102
+          sendResolved: true

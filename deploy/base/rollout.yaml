@@ -1,11 +1,22 @@
-apiVersion: apps/v1
-kind: Deployment
+apiVersion: argoproj.io/v1alpha1
+kind: Rollout
 metadata:
   name: api
 spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: api
+  strategy:
+    canary:
+      # Without a traffic router the weight is a share of pods, not of requests: the Service sends
+      # requests to stable and canary pods alike. The real share per replica count is in ADR-0009.
+      steps:
+        - setWeight: 20
+        - pause:
+            duration: 3m
+        - setWeight: 50
+        - pause:
+            duration: 3m
   template:
     metadata:
       labels:
