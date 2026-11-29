@@ -19,7 +19,7 @@ Versions used to build and run this project. Updated when a tool is upgraded.
 | TFLint | 0.65.0 | 2026-11-04 | |
 | k6 | 2.3.0 | 2026-11-04 | |
 | kubectl-cnpg | 1.30.1 | 2026-11-04 | |
-| kubectl-argo-rollouts | 1.10.1 | 2026-11-04 | |
+| kubectl-argo-rollouts | 1.10.1 | 2026-11-04 | One patch behind the controller; 1.10.2 only rebuilds with a newer Go for a security fix |
 | cosign | 3.1.4 | 2026-11-11 | |
 | CloudNativePG operator | 1.30.1 (Helm chart 0.29.1) | 2026-11-13 | Supports Kubernetes 1.34–1.36; chart pinned in `platform/argocd/apps/cnpg.yaml` and `Makefile` |
 | PostgreSQL | 18.6 | 2026-11-13 | `ghcr.io/cloudnative-pg/postgresql:18.6-system-trixie` |
@@ -28,3 +28,4 @@ Versions used to build and run this project. Updated when a tool is upgraded.
 | Gateway API CRDs | v1.6.3 (standard channel) | 2026-11-21 | Pinned in `platform/argocd/apps/gateway-api.yaml`; the version Traefik v3.7 documents support for (v1.7.0 is newer) |
 | kube-prometheus-stack | Helm chart 94.2.1 (Prometheus Operator v0.95.2, Prometheus v3.16.0, Alertmanager v0.35.1, Grafana 13.3.2, kube-state-metrics v2.20.0) | 2026-11-29 | Chart pinned in `platform/argocd/apps/kube-prometheus-stack.yaml`; requires Kubernetes 1.25 or newer |
 | Blackbox exporter | v0.29.1 (Helm chart prometheus-blackbox-exporter 12.0.0) | 2026-11-29 | Chart pinned in `platform/argocd/apps/blackbox-exporter.yaml`; since 12.0.0 the default pod meets the restricted Pod Security Standard; requires Kubernetes 1.21 or newer |
+| Argo Rollouts | v1.10.2 (Helm chart argo-rollouts 2.43.12) | 2026-11-29 | Chart pinned in `platform/argocd/apps/argo-rollouts.yaml`; 1.10.2 is a security release (Go 1.26.10); 1.11.0 is still a release candidate |
