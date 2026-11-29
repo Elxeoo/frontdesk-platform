@@ -72,6 +72,9 @@ Grafana is reachable only through a port-forward:
 `kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80`, then http://localhost:3000 as `admin`
 with the password from `kubectl get secret -n monitoring grafana-admin -o jsonpath='{.data.admin-password}' | base64 -d`.
 
+Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through Traefik; the last run is in
+[docs/load-test.md](docs/load-test.md).
+
 | Command | What it does |
 | --- | --- |
 | `make up` | Creates the k3d cluster, installs CloudNativePG and Argo CD with Helm, creates the Grafana admin Secret, and applies the root Application; Argo CD deploys everything else from Git |
