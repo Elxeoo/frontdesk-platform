@@ -149,6 +149,79 @@ next rule to add, followed by the Workbook's ticket rows (burn rate 1 over 3 day
 The latency SLI has recording rules but no alert yet; its page rule would have the same shape,
 using `1 - job:slo_fast_requests_per_request:ratio_rate1h` and `..._rate5m`.
 
+## Alert drill, 29 November 2026
+
+Lab, synthetic traffic. The goal was to see `ApiErrorBudgetBurn` fire and resolve, and to check
+the time it took against the burn-rate arithmetic.
+
+**Setup.** One api replica. A `curl` loop through Traefik, one request at a time, read-only
+(rooms, one room, arrivals, in-house, departures, and a room that does not exist), ran from 06:57 to
+07:24 UTC. The fault switch `FAULT_ERROR_RATE` in
+[`deploy/base/deployment.yaml`](../deploy/base/deployment.yaml) was set to `0.25` by PR #92 and back
+to `0` by PR #93; Argo CD rolled the api pod both times. Before the fault, at 06:58, the four recorded
+series read `0`, `0`, `1` and `1` (no errors, every request under 0.5 s).
+
+**What the loop saw** while the fault was on (07:06:58 to 07:18:08, first and last `500`):
+79,259 requests, about 118 per second; 19,640 answered `500` (24.8%). Prometheus counted 19,528
+`5xx` over the same period.
+
+### Expected time to fire
+
+The 5-minute window crosses 7.2% quickly: 0.25 x t / 5 min > 0.072 gives t > 1.4 minutes.
+
+The 1-hour window decides. When the fault started, the last hour held 106,648 requests and no
+errors (from `sum(increase(...[1h]))` at 07:06:58). With 118 requests per second (7,080 per minute)
+and 24.8% of them failing, after t minutes:
+
+```text
+errors / requests = (0.248 x 7,080 x t) / (106,648 + 7,080 x t) > 0.072
+1,756 t > 7,679 + 510 t
+t > 6.2 minutes   ->   about 07:13:08
+```
+
+A full hour of the same steady traffic would have taken longer: 0.25 x t / 60 min > 0.072 gives
+t > 17.3 minutes. The hour before the drill was partly idle, so the long window held fewer requests
+and each error weighed more. Time to fire depends on how much traffic the long window holds, not
+only on the error rate.
+
+### What happened
+
+| Time (UTC) | Event |
+| --- | --- |
+| 07:06:58 | First `500` (the new pod with the fault is serving) |
+| 07:08:45 | `job:slo_errors_per_request:ratio_rate5m` = 0.079, above 0.072 |
+| 07:13:43 | `job:slo_errors_per_request:ratio_rate1h` = 0.074, above 0.072 (0.070 at 07:13:12) |
+| 07:14:06 | `ApiErrorBudgetBurn` **firing** in Prometheus; also listed by Alertmanager `/api/v2/alerts` as `active`, `startsAt` 07:14:06 |
+| 07:18:08 | Last `500` (PR #93 rolled out a pod with the fault off) |
+| 07:22:19 | `ratio_rate5m` = 0.050, below 0.072; `ratio_rate1h` still 0.091 |
+| 07:22:36 | Alert resolved at this evaluation: the last `firing` sample of `ALERTS` is 07:22:06, and at 07:22:51 it was gone from Prometheus `/api/v1/alerts` and from Alertmanager `/api/v2/alerts` |
+
+| | Expected | Measured |
+| --- | --- | --- |
+| Fault on to firing | 6.2 min (07:13:08) | 7.1 min (07:14:06) |
+| Fault off to resolved | 3.6 min: 0.248 x (5 - t) / 5 < 0.072 (07:21:41) | 4.5 min (07:22:36) |
+
+Both measurements are about a minute later than the arithmetic. Prometheus scrapes the api every
+30 seconds, so a counter can be up to 30 seconds old, and the alert group reads the recorded series
+on its own 30-second cycle. The arithmetic also treats the request rate as constant; it dipped
+during each rollout.
+
+The alert resolved while the 1-hour ratio was still 0.091: the short window is what lets it clear
+four minutes after the errors stop.
+
+**Not shown yet:** the page did not reach a phone. Alertmanager received the alert and sent it to
+the chart's default `null` receiver, because no Telegram receiver exists yet
+([alerting](alerting.md)). Delivery time to the phone is still to be measured.
+
+### Commands
+
+```bash
+# Recorded series and alert state, through the API server proxy (no port-forward needed).
+kubectl get --raw '/api/v1/namespaces/monitoring/services/kube-prometheus-stack-prometheus:9090/proxy/api/v1/query?query=job:slo_errors_per_request:ratio_rate1h'
+kubectl get --raw '/api/v1/namespaces/monitoring/services/kube-prometheus-stack-prometheus:9090/proxy/api/v1/alerts'
+kubectl get --raw '/api/v1/namespaces/monitoring/services/kube-prometheus-stack-alertmanager:9093/proxy/api/v2/alerts?filter=alertname%3D%22ApiErrorBudgetBurn%22'
+```
+
 ## Not built yet
 
 - The 6-hour + 30-minute page rule and a latency burn-rate alert (see above).
