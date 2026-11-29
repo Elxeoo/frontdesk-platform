@@ -1,0 +1,28 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: night-audit
+  namespace: frontdesk
+  labels:
+    # The chart's Prometheus loads only rules that carry its release label.
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: night-audit
+      rules:
+        - alert: NightAuditNotSucceeded
+          # Falls back to the creation time, so a CronJob that has never succeeded also fires after 26 hours.
+          expr: |
+            time() - (
+              kube_cronjob_status_last_successful_time{namespace="frontdesk", cronjob="night-audit"}
+              or kube_cronjob_created{namespace="frontdesk", cronjob="night-audit"}
+            ) > 26 * 3600
+          # After a day with the cluster off, the missed run starts at boot and retries for about ten minutes.
+          for: 15m
+          labels:
+            severity: critical
+          annotations:
+            summary: The night audit has not completed successfully for more than 26 hours.
+            description: >-
+              The business day may not be closed. Check the latest night-audit Jobs and their pod logs
+              in the frontdesk namespace.

@@ -1,0 +1,16 @@
+# Scrapes the api pods directly, so every pod is a target whichever pods a Service happens to select.
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: api
+  namespace: frontdesk
+  labels:
+    # The chart's Prometheus selects only monitors that carry its release label.
+    release: kube-prometheus-stack
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: api
+  podMetricsEndpoints:
+    - port: http
+      path: /metrics
