@@ -222,8 +222,38 @@ kubectl get --raw '/api/v1/namespaces/monitoring/services/kube-prometheus-stack-
 kubectl get --raw '/api/v1/namespaces/monitoring/services/kube-prometheus-stack-alertmanager:9093/proxy/api/v2/alerts?filter=alertname%3D%22ApiErrorBudgetBurn%22'
 ```
 
+## Dashboards
+
+Two Grafana dashboards live in Git as JSON files in
+[`platform/monitoring/config/dashboards/`](../platform/monitoring/config/dashboards/). The
+Kustomization next to them turns each file into a ConfigMap labelled `grafana_dashboard: "1"`; the
+Grafana sidecar of kube-prometheus-stack watches that label in every namespace and loads the
+dashboards. Grafana keeps no state of its own here: a new Grafana pod reads them again from the
+ConfigMaps. Grafana does not save changes made in the UI to these dashboards; change the JSON file
+instead.
+
+| Dashboard | Panels |
+| --- | --- |
+| **FrontDesk API RED** | Request rate by route and by status code, 5xx share, p50/p95/p99 latency, p95 by route, api pods and CPU per pod |
+| **FrontDesk API SLO** | Availability and latency SLI, error budget left, burn rate now, burn rate over time with the 14.4 line, both SLIs over 5 minutes |
+
+The chart's own dashboards cover the cluster (nodes, pods, workloads), not the api's HTTP traffic,
+so the RED dashboard is ours.
+
+**Since data starts, not 30 days.** The objective is over 30 days, but Prometheus keeps 5 days and
+the lab cluster is off at night. The SLI and budget panels use `increase(...[30d])`, which counts
+every request Prometheus still holds; the *Data since* panel shows where that starts. Errors from an
+alert drill in that period count, so the budget can be negative. On 29 November 2026 at 07:32 UTC,
+with the drill above in the data, the panels read availability 91.4% and budget left -1,620%:
+19,528 `5xx` out of 226,689 requests, an 8.6% bad share, is 17 times the 0.5% budget.
+
+```bash
+kubectl port-forward -n monitoring svc/kube-prometheus-stack-grafana 3000:80
+```
+
+Then http://localhost:3000/d/frontdesk-api-slo and http://localhost:3000/d/frontdesk-api-red.
+
 ## Not built yet
 
 - The 6-hour + 30-minute page rule and a latency burn-rate alert (see above).
 - Delivery of the page to a phone ([alerting](alerting.md)).
-- A Grafana panel for the SLO and the remaining budget.
