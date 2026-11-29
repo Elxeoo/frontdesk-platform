@@ -3,7 +3,7 @@ OVERLAY := deploy/overlays/local
 CNPG_CHART_VERSION := 0.29.1
 ARGOCD_CHART_VERSION := 10.18.0
 
-.PHONY: up down test lint
+.PHONY: up down test lint telegram-secret
 
 # CloudNativePG is installed before Argo CD because the database Cluster kind exists only after its CRDs.
 # The root app hands everything else to Argo CD, which applies the app in sync-wave order.
@@ -20,6 +20,11 @@ up:
 
 down:
 	k3d cluster delete frontdesk
+
+# The bot token is read without echo, so it reaches neither Git nor the shell history.
+telegram-secret:
+	@printf "Telegram bot token: "; stty -echo; read token; stty echo; echo; \
+	kubectl create secret generic alertmanager-telegram --namespace monitoring --from-literal=bot-token="$$token"
 
 test:
 	cd app && .venv/bin/pytest
