@@ -5,8 +5,14 @@ them reached the phone, the important ones would drown in noise; if none did, a 
 unnoticed. This page decides which alerts page a person and which stay in the Prometheus and
 Alertmanager UIs.
 
-Delivery to the phone (Telegram) is not configured yet. Today every alert is visible only in
-Alertmanager; routing will match the alert names below.
+The alerts in the Page table go to Telegram, matched by name
+([`alertmanager-routing.yaml`](../platform/monitoring/config/alertmanager-routing.yaml)); the bot token
+lives in a Secret created with `make telegram-secret`. Everything else stays in the Prometheus and
+Alertmanager UIs.
+
+On 29 November a test alert sent with `amtool` at 08:55:48 UTC reached the phone at 08:56. The routing
+was checked in the configuration the operator generates: the `telegram` receiver is there, with no
+`namespace` matcher added.
 
 ## Page
 
@@ -66,7 +72,7 @@ saw no requests at all, while Traefik kept answering k6 with `503`. The 1-hour e
 0.0001. The 5-minute ratio jumped to 0.085 and then 1.0 as the last few requests it had counted were
 mostly errors, which only shows that the ratio means little once traffic stops reaching the api.
 
-Not shown: the page did not reach a phone, because no Telegram receiver exists yet (see above).
+Not shown: this drill ran before the Telegram receiver existed, so the page did not reach a phone.
 
 ## Not paged
 
@@ -114,10 +120,10 @@ inhibitRules:
 For a pager that sends a few messages a day, a ratio over 15 minutes is enough: a single failed
 message out of a handful is far above 1%.
 
-**Not built, because there is nothing to watch yet.** No Telegram receiver and no heartbeat exist,
-so the counter for `telegram` cannot rise and there is no second channel to report on. Building
-the rule now would add a check that cannot be tested. It belongs with the Telegram receiver and the
-heartbeat; the drill then is to revoke the bot token and see the heartbeat go silent.
+**Not built yet, because there is no second channel.** The Telegram receiver exists, so the
+`telegram` counter can now rise, but without the heartbeat there is nowhere to report the failure.
+The rule belongs with the heartbeat; the drill then is to revoke the bot token and see the
+heartbeat go silent.
 
 ## Check
 
