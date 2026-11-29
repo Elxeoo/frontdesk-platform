@@ -209,9 +209,10 @@ during each rollout.
 The alert resolved while the 1-hour ratio was still 0.091: the short window is what lets it clear
 four minutes after the errors stop.
 
-**Not shown yet:** the page did not reach a phone. Alertmanager received the alert and sent it to
-the chart's default `null` receiver, because no Telegram receiver exists yet
-([alerting](alerting.md)). Delivery time to the phone is still to be measured.
+**Not shown in this drill:** the page did not reach a phone. Alertmanager received the alert and
+sent it to the chart's default `null` receiver, because the Telegram receiver was added later the
+same day ([alerting](alerting.md)). A test alert through that receiver reached the phone within
+about 30 seconds; the burn-rate drill has not been repeated with the phone.
 
 ### Commands
 
