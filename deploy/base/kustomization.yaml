@@ -9,6 +9,7 @@ resources:
   - database.yaml
   - migrate-job.yaml
   - night-audit-cronjob.yaml
+  - analysis-template.yaml
   - rollout.yaml
   - hpa.yaml
   - service.yaml

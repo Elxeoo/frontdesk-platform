@@ -11,6 +11,10 @@ spec:
   selector:
     matchLabels:
       app.kubernetes.io/name: api
+  # Argo Rollouts puts this label on every pod it creates, with a different value for each pod
+  # template; on the series as rollouts_pod_template_hash, it separates canary pods from stable ones.
+  podTargetLabels:
+    - rollouts-pod-template-hash
   podMetricsEndpoints:
     - port: http
       path: /metrics
