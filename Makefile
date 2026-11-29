@@ -3,7 +3,7 @@ OVERLAY := deploy/overlays/local
 CNPG_CHART_VERSION := 0.29.1
 ARGOCD_CHART_VERSION := 10.18.0
 
-.PHONY: up down test lint telegram-secret
+.PHONY: up down test lint telegram-secret heartbeat-secret
 
 # CloudNativePG is installed before Argo CD because the database Cluster kind exists only after its CRDs.
 # The root app hands everything else to Argo CD, which applies the app in sync-wave order.
@@ -25,6 +25,10 @@ down:
 telegram-secret:
 	@printf "Telegram bot token: "; stty -echo; read token; stty echo; echo; \
 	kubectl create secret generic alertmanager-telegram --namespace monitoring --from-literal=bot-token="$$token"
+
+heartbeat-secret:
+	@printf "Heartbeat ping URL: "; stty -echo; read url; stty echo; echo; \
+	kubectl create secret generic alertmanager-heartbeat --namespace monitoring --from-literal=url="$$url"
 
 test:
 	cd app && .venv/bin/pytest

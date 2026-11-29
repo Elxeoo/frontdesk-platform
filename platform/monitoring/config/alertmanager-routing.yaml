@@ -8,11 +8,32 @@ spec:
     receiver: drop
     groupBy: ["alertname", "namespace"]
     routes:
+      # Watchdog never stops firing, so repeating it every minute turns it into a ping.
+      # If the pings stop, the outside service reports that the cluster has gone quiet.
+      - receiver: heartbeat
+        matchers:
+          - name: alertname
+            matchType: "="
+            value: Watchdog
+        groupWait: 0s
+        groupInterval: 1m
+        repeatInterval: 1m
       - receiver: telegram
         matchers:
           - name: alertname
             matchType: "=~"
             value: "KubePodCrashLooping|KubeJobFailed|NightAuditNotSucceeded|ApiErrorBudgetBurn|FrontDeskEdgeProbeFailing"
+  inhibitRules:
+    # A Telegram failure cannot be reported over Telegram. Holding back Watchdog stops the pings,
+    # and the outside service raises the alarm over its own channel.
+    - sourceMatch:
+        - name: alertname
+          value: AlertmanagerFailedToSendAlerts
+        - name: integration
+          value: telegram
+      targetMatch:
+        - name: alertname
+          value: Watchdog
   receivers:
     - name: drop
     - name: telegram
@@ -23,3 +44,10 @@ spec:
             key: bot-token
           chatID: 6066366102
           sendResolved: true
+    - name: heartbeat
+      webhookConfigs:
+        # Anyone with the ping URL could report a healthy cluster, so it is kept in a Secret too.
+        - urlSecret:
+            name: alertmanager-heartbeat
+            key: url
+          sendResolved: false

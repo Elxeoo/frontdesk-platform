@@ -78,6 +78,7 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 | Command | What it does |
 | --- | --- |
 | `make up` | Creates the k3d cluster, installs CloudNativePG and Argo CD with Helm, creates the Grafana admin Secret, and applies the root Application; Argo CD deploys everything else from Git |
+| `make heartbeat-secret` | Asks for the healthchecks.io ping URL and stores it as the `alertmanager-heartbeat` Secret; Watchdog pings it every minute |
 | `make down` | Deletes the local cluster |
 | `make test` | Runs the application tests; database tests are skipped unless `TEST_DATABASE_URL` is set |
 | `make lint` | Checks the code with ruff and renders the Kubernetes manifests |
