@@ -88,7 +88,69 @@ include `0.5`, and the average `sum / count` over the same window is 0.0024, whi
 3 to 5 ms end to end for `/api/rooms` through Traefik. Read as milliseconds, the average would be
 0.0024 ms, faster than the network round trip.
 
+## Recording rules
+
+[`platform/monitoring/config/slo-rules.yaml`](../platform/monitoring/config/slo-rules.yaml) computes
+the SLI ratios every 30 seconds and stores them as new series, so the alert and later the dashboard
+read one short name instead of repeating the long query:
+
+| Series | Value | Window |
+| --- | --- | --- |
+| `job:slo_errors_per_request:ratio_rate5m` | Share of requests answered `5xx` | 5 minutes |
+| `job:slo_errors_per_request:ratio_rate1h` | Share of requests answered `5xx` | 1 hour |
+| `job:slo_fast_requests_per_request:ratio_rate5m` | Latency SLI: share answered in 0.5 s or less | 5 minutes |
+| `job:slo_fast_requests_per_request:ratio_rate1h` | Latency SLI: share answered in 0.5 s or less | 1 hour |
+
+The error series is the bad share (`1 -` availability SLI), because the burn-rate alert compares it
+with the budget. Each series keeps the labels `namespace="frontdesk"` and `job="frontdesk/api"`.
+With no requests in the window the ratio is empty (0 divided by 0), so an idle cluster neither
+fires nor clears an alert.
+
+## Page alert: fast burn
+
+The **burn rate** says how fast the budget is being spent: the error ratio divided by the budget.
+Burn rate 1 spends exactly the whole budget in 30 days; burn rate 2 spends it in 15 days.
+
+`ApiErrorBudgetBurn` (same file) is the first row of the multi-window table in the Google SRE
+Workbook, chapter "Alerting on SLOs":
+
+| Long window | Short window | Burn rate | Error ratio threshold | Budget spent when it fires |
+| --- | --- | --- | --- | --- |
+| 1 hour | 5 minutes | 14.4 | 14.4 x 0.005 = 0.072 (7.2%) | 14.4 x 1 h / 720 h = 2% |
+
+It fires when **both** `ratio_rate1h` and `ratio_rate5m` are above 0.072, and it has no `for:`
+delay: the 5-minute window already filters out a single bad scrape.
+
+### Why both windows
+
+- **The 1-hour window alone** would answer "has enough budget gone to matter?" but react slowly in
+  both directions. After a 10-minute full outage that has already ended, the hour still holds those
+  10 minutes of errors and stays above 7.2% for about 56 more minutes: the alert keeps paging for a
+  problem that is over.
+- **The 5-minute window alone** would page for short blips. Five minutes at 7.2% errors spend only
+  14.4 x 5 / 43,200 = 0.17% of the budget, not worth waking anyone.
+- **Together:** the hour proves that 2% of the budget is gone, and the last 5 minutes prove that the
+  errors are still happening. The alert resolves about 5 minutes after the errors stop.
+
+With steady traffic and every request failing, the hour crosses 7.2% after 0.072 x 60 min =
+4.3 minutes; that is the fastest this alert can page for a full outage.
+
+### The second pair, not built
+
+The same table has a second page row: **6 hours + 30 minutes, burn rate 6** (error ratio above 3%,
+5% of the budget spent when it fires). It catches slower leaks that the first rule never sees. For
+example, 4% of requests failing is burn rate 8: below 14.4, so `ApiErrorBudgetBurn` stays quiet,
+yet the whole budget is gone in 30 / 8 = 3.75 days.
+
+It is not built because the lab cluster runs a few hours a day and stops at night: a 6-hour window
+rarely fills, and one rule keeps the alert drill easy to follow. On an always-on cluster it is the
+next rule to add, followed by the Workbook's ticket rows (burn rate 1 over 3 days).
+
+The latency SLI has recording rules but no alert yet; its page rule would have the same shape,
+using `1 - job:slo_fast_requests_per_request:ratio_rate1h` and `..._rate5m`.
+
 ## Not built yet
 
-- Recording rules for the SLIs and the burn-rate page alert.
+- The 6-hour + 30-minute page rule and a latency burn-rate alert (see above).
+- Delivery of the page to a phone ([alerting](alerting.md)).
 - A Grafana panel for the SLO and the remaining budget.

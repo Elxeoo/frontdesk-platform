@@ -1,0 +1,58 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: api-slo
+  namespace: frontdesk
+  labels:
+    # The chart's Prometheus loads only rules that carry its release label.
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: api-slo-recording
+      rules:
+        # The 5xx series exists only after the first 5xx, so the fallback keeps the ratio at 0 instead of empty.
+        - record: job:slo_errors_per_request:ratio_rate5m
+          expr: |
+            (
+              sum by (namespace, job) (rate(http_server_request_duration_seconds_count{job="frontdesk/api", http_response_status_code=~"5.."}[5m]))
+              or
+              sum by (namespace, job) (rate(http_server_request_duration_seconds_count{job="frontdesk/api"}[5m])) * 0
+            )
+            /
+            sum by (namespace, job) (rate(http_server_request_duration_seconds_count{job="frontdesk/api"}[5m]))
+        - record: job:slo_errors_per_request:ratio_rate1h
+          expr: |
+            (
+              sum by (namespace, job) (rate(http_server_request_duration_seconds_count{job="frontdesk/api", http_response_status_code=~"5.."}[1h]))
+              or
+              sum by (namespace, job) (rate(http_server_request_duration_seconds_count{job="frontdesk/api"}[1h])) * 0
+            )
+            /
+            sum by (namespace, job) (rate(http_server_request_duration_seconds_count{job="frontdesk/api"}[1h]))
+        - record: job:slo_fast_requests_per_request:ratio_rate5m
+          expr: |
+            sum by (namespace, job) (rate(http_server_request_duration_seconds_bucket{job="frontdesk/api", le="0.5"}[5m]))
+            /
+            sum by (namespace, job) (rate(http_server_request_duration_seconds_count{job="frontdesk/api"}[5m]))
+        - record: job:slo_fast_requests_per_request:ratio_rate1h
+          expr: |
+            sum by (namespace, job) (rate(http_server_request_duration_seconds_bucket{job="frontdesk/api", le="0.5"}[1h]))
+            /
+            sum by (namespace, job) (rate(http_server_request_duration_seconds_count{job="frontdesk/api"}[1h]))
+    - name: api-slo-alerts
+      rules:
+        - alert: ApiErrorBudgetBurn
+          # Burn rate 14.4 against a 0.5% budget: 2% of the 30-day budget gone in one hour.
+          # The 5-minute window makes the alert resolve minutes after the errors stop, not an hour later.
+          expr: |
+            job:slo_errors_per_request:ratio_rate1h{job="frontdesk/api"} > (14.4 * 0.005)
+            and
+            job:slo_errors_per_request:ratio_rate5m{job="frontdesk/api"} > (14.4 * 0.005)
+          labels:
+            severity: critical
+          annotations:
+            summary: The api is spending its error budget 14.4 times faster than the SLO allows.
+            description: >-
+              More than 7.2% of api requests answered 5xx over both the last hour and the last
+              5 minutes. At this rate the 30-day budget is gone in about two days. Check the api pod
+              logs and the latest deploy in the frontdesk namespace.

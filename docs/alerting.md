@@ -15,6 +15,7 @@ Alertmanager; routing will match the alert names below.
 | `KubePodCrashLooping` | Chart, group `kubernetes-apps` | A container has been in `CrashLoopBackOff` for 15 minutes | A pod that keeps crashing serves nothing, and another restart will not fix it |
 | `KubeJobFailed` | Chart, group `kubernetes-apps` | A Job has been `Failed` for 15 minutes | A failed `migrate` Job stops the release; a failed `night-audit` Job leaves the business day open |
 | `NightAuditNotSucceeded` | [`night-audit-rule.yaml`](../platform/monitoring/config/night-audit-rule.yaml) | No successful night audit for 26 hours, for 15 minutes | The business day was not closed. Also catches a run that never starts, which `KubeJobFailed` cannot see |
+| `ApiErrorBudgetBurn` | [`slo-rules.yaml`](../platform/monitoring/config/slo-rules.yaml) | More than 7.2% of api requests answered `5xx` over both the last hour and the last 5 minutes | Burn rate 14.4: 2% of the 30-day error budget is gone and the errors are still happening ([SLO](slo.md#page-alert-fast-burn)) |
 
 The night audit runs daily at 02:00 Europe/Istanbul. 26 hours is one day plus two hours for a late
 run and its retries. The rule reads `kube_cronjob_status_last_successful_time` from kube-state-metrics
