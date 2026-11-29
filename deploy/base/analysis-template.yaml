@@ -1,0 +1,46 @@
+# Thresholds come from docs/slo.md. A measurement passes when the canary stays within the error
+# budget (0.5%), fails at the error ratio that pages (7.2%, burn rate 14.4), and is inconclusive in
+# between or when there is no data, which pauses the Rollout for a person to decide.
+apiVersion: argoproj.io/v1alpha1
+kind: AnalysisTemplate
+metadata:
+  name: canary-slo
+spec:
+  args:
+    - name: canary-hash
+  metrics:
+    - name: error-ratio
+      # The first measurement waits until Prometheus has scraped the new pod twice; rate() needs two samples.
+      initialDelay: 90s
+      interval: 1m
+      failureLimit: 0
+      # Allows one empty reading right after the canary pod starts.
+      inconclusiveLimit: 1
+      # An empty result (no series yet) or NaN (0 requests / 0 requests) must not count as a pass.
+      successCondition: len(result) > 0 && !isNaN(result[0]) && result[0] <= 0.005
+      failureCondition: len(result) > 0 && !isNaN(result[0]) && result[0] > 0.072
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.monitoring:9090
+          query: |
+            (
+              sum(rate(http_server_request_duration_seconds_count{job="frontdesk/api", rollouts_pod_template_hash="{{args.canary-hash}}", http_response_status_code=~"5.."}[2m]))
+              or vector(0)
+            )
+            /
+            sum(rate(http_server_request_duration_seconds_count{job="frontdesk/api", rollouts_pod_template_hash="{{args.canary-hash}}"}[2m]))
+    - name: p95-latency
+      initialDelay: 90s
+      interval: 1m
+      failureLimit: 0
+      inconclusiveLimit: 1
+      # 0.5 s is the latency SLI threshold: above it, more than 5% of canary requests are slow.
+      successCondition: len(result) > 0 && !isNaN(result[0]) && result[0] <= 0.5
+      failureCondition: len(result) > 0 && !isNaN(result[0]) && result[0] > 0.5
+      provider:
+        prometheus:
+          address: http://kube-prometheus-stack-prometheus.monitoring:9090
+          query: |
+            histogram_quantile(0.95,
+              sum by (le) (rate(http_server_request_duration_seconds_bucket{job="frontdesk/api", rollouts_pod_template_hash="{{args.canary-hash}}"}[2m]))
+            )

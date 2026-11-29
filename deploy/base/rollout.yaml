@@ -17,6 +17,16 @@ spec:
         - setWeight: 50
         - pause:
             duration: 3m
+      # Runs beside the steps from the first pause until the Rollout is promoted, so a failing
+      # measurement aborts at any step instead of only at one checkpoint.
+      analysis:
+        templates:
+          - templateName: canary-slo
+        startingStep: 1
+        args:
+          - name: canary-hash
+            valueFrom:
+              podTemplateHashValue: Latest
   template:
     metadata:
       labels:
