@@ -4,9 +4,9 @@ resources:
 - ../../base
 - networkpolicy-apiserver.yaml
 images:
-- digest: sha256:9a5eb6b5a8adc6c9dc70ec10f16a4c7a81f169746dc3c3812e0163d1e409dbb1
+- digest: sha256:6e00ea7eccd9813ad7cf7fad100db4f2e35e5dbe725aa98d76296f7ca33a4379
   name: ghcr.io/elxeoo/frontdesk-api
-- digest: sha256:3620733e01de1323bb7dacc4c6cb301a1888d6a05aa9b3fb4e0a572562e39fff
+- digest: sha256:fd7257ccbe5e06cc09e1cb1bc1a230b5b19d5342e63093ac26cfda14f91b1d65
   name: ghcr.io/elxeoo/frontdesk-web
 replicas:
 - count: 1
