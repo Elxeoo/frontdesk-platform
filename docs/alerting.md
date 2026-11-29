@@ -32,6 +32,46 @@ and falls back to the CronJob's creation time when it has never succeeded.
 | `CPUThrottlingHigh` | UI only | Small CPU limits throttle some pods, Grafana among them at start-up; no guest notices |
 | Every other chart alert | UI only | Useful when investigating; nothing a person must act on at night in this lab |
 
+## Watchdog does not prove delivery
+
+`Watchdog` fires all the time. Sent to an outside heartbeat service, its regular pings prove that
+Prometheus evaluates rules and that Alertmanager is running and can reach the internet. They do not
+prove that a page reaches the phone: the heartbeat and Telegram are different receivers. If the bot
+token is revoked, the bot is blocked or Telegram rejects the message, Alertmanager keeps pinging the
+heartbeat, the heartbeat stays green, and every page is lost without a sound.
+
+Alertmanager counts each notification it could not deliver in
+`alertmanager_notifications_failed_total`, labelled by `integration` (`telegram`, `webhook`, ...) and
+`reason` (`authError`, `clientError`, ...). The series already exist with value `0`. The chart also
+ships `AlertmanagerFailedToSendAlerts` (more than 1% of one integration's notifications failed over
+15 minutes, for 5 minutes, severity `warning`).
+
+The catch: an alert that says "Telegram is broken" cannot travel over Telegram. The proposal is to
+report it through the other path, by silencing the heartbeat:
+
+```yaml
+# Proposed, not applied: spec.inhibitRules of an AlertmanagerConfig.
+# While Telegram deliveries fail, Watchdog is held back, the outside heartbeat stops,
+# and the heartbeat service raises the alarm over its own channel (e-mail).
+inhibitRules:
+  - sourceMatch:
+      - name: alertname
+        value: AlertmanagerFailedToSendAlerts
+      - name: integration
+        value: telegram
+    targetMatch:
+      - name: alertname
+        value: Watchdog
+```
+
+For a pager that sends a few messages a day, a ratio over 15 minutes is enough: a single failed
+message out of a handful is far above 1%.
+
+**Not built, because there is nothing to watch yet.** No Telegram receiver and no heartbeat exist,
+so the counter for `telegram` cannot rise and there is no second channel to report on. Building
+the rule now would add a check that cannot be tested. It belongs with the Telegram receiver and the
+heartbeat; the drill then is to revoke the bot token and see the heartbeat go silent.
+
 ## Check
 
 ```bash
