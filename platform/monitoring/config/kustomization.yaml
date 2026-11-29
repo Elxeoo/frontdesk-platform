@@ -5,6 +5,7 @@ resources:
   - api-podmonitor.yaml
   - night-audit-rule.yaml
   - slo-rules.yaml
+  - edge-probe.yaml
 # The Grafana sidecar loads every ConfigMap with this label, in any namespace.
 configMapGenerator:
   - name: frontdesk-api-red-dashboard
