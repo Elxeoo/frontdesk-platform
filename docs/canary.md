@@ -77,23 +77,124 @@ problem that appears only under more traffic still aborts the Rollout. An analys
 one checkpoint and add its own wait to every release. The background analysis ends, as `Successful`, when
 the last step is done.
 
-### No traffic
+### Too little traffic
 
-With no requests to the canary there is nothing to judge. Two cases reach the conditions:
+With few or no requests to the canary there is nothing to judge. Three cases reach the conditions:
 
 - **No series yet** for the canary hash (the pod has not answered a request since it started): the query
   returns an empty result.
 - **Series but no new requests** in the window: the error ratio is 0 / 0 and p95 is computed from empty
   buckets; both are `NaN`.
+- **A trickle.** The Blackbox probe ([edge probe](alerting.md#edge-probe)) calls `/api/rooms` through
+  Traefik once a minute, so on an idle cluster the canary still answers a request now and then. With the
+  first version of the queries, the error ratio over the stable pods of the idle lab read `0` (a pass)
+  from 1.3 requests in two minutes.
 
-Both conditions start with `len(result) > 0 && !isNaN(result[0])`, so neither case passes or fails:
-the measurement is inconclusive. One inconclusive measurement is tolerated (`inconclusiveLimit: 1`) for
-the moments right after the canary starts; a second pauses the Rollout. Treating silence as a pass
-would promote an untested version whenever the cluster is idle.
+Both queries therefore return a value only when the canary pods answer more than 0.5 requests per second
+(60 in the 2-minute window), and both conditions start with `len(result) > 0 && !isNaN(result[0])`. In
+all three cases the measurement is neither a pass nor a failure but inconclusive. One inconclusive
+measurement is tolerated (`inconclusiveLimit: 1`) for the moments right after the canary starts; a
+second pauses the Rollout. Treating silence as a pass would promote an untested version whenever the
+cluster is idle.
 
-**Consequence for the lab:** a bot PR merged while nothing calls the api pauses at the first step. Send
-traffic during a release (for example `k6 run load/checkin-wave.js`, or a `curl` loop), or promote by
-hand after checking the canary.
+**Consequence for the lab:** a bot PR merged while nothing calls the api pauses at the first step, and
+Argo CD shows the `frontdesk` app as `Suspended`. Send traffic during a release (for example
+`k6 run --vus 2 --duration 8m load/checkin-wave.js`, or a `curl` loop through Traefik), or check the
+canary and promote it by hand.
+
+### Why only the canary pods
+
+The question the analysis answers is "is the **new** version worse?". With one canary pod next to four
+stable pods, a canary that fails one request in four shows up as about 5% errors over all pods: below
+the 7.2% failure threshold, so an analysis over every pod would let it through. Over the canary pods
+alone it is 26% (measured below). Mixing in the stable pods would also blame the canary for a problem
+the stable version already has.
+
+The analysis only sees requests that reach the canary. If a fault made the canary's `/readyz` fail
+instead of its requests, the pod would never become ready: the Service would send it no traffic and the
+stable pods would keep serving. The Rollout would wait at the 20% step for an available canary pod, so
+the analysis, which starts at the first pause, would never run. The bad version would not be promoted,
+but it would not be aborted by the analysis either: after `progressDeadlineSeconds` (10 minutes by
+default) the Rollout is marked Degraded and waits for a person.
+
+## Lab runs, 29 November 2026
+
+Lab, synthetic traffic: a `curl` loop through Traefik, one request every 0.2 s, read-only
+(`GET /api/rooms`), recording the status and the `X-App-Version` header; for the runs with more pods,
+`k6 run --vus <n> --duration <d> load/checkin-wave.js` in parallel.
+
+### Switch from the Deployment (PR #104, #106)
+
+Argo CD created the Rollout and pruned the Deployment in the same sync. The `curl` loop got `503` from
+Traefik for 5 seconds (24 requests, 08:57:48 to 08:57:53 UTC), until the Rollout's first pod was ready.
+The first sync had stopped earlier: the HPA, in wave 0, pointed at a Rollout that wave 2 had not created
+yet, Argo CD marked it Degraded and retried; #106 moved the HPA to wave 3.
+
+### Good version, no analysis yet, one replica (PR #103)
+
+The image built from `fa78908` replaced the one from `a8cbbd3`. With the HPA at one replica, both steps
+ran one canary pod next to one stable pod:
+
+| Time (UTC) | Step | Pods (canary + stable) | `curl` answers from the new version |
+| --- | --- | --- | --- |
+| 09:01:30 | 20% | 1 + 1 | 51% (838 of 1,640 until 09:07:33, both steps) |
+| 09:04:38 | 50% | 1 + 1 | |
+| 09:07:33 | 100% | 1 | 100% |
+
+No `5xx` during the release. The `web` pods updated only after the Rollout was Healthy: Argo CD waits
+in wave 2 (`waiting for healthy state of argoproj.io/Rollout/api`) before it starts wave 3.
+
+### The HPA still scales the Rollout
+
+`k6 run --vus 40 --duration 4m` from 09:09: the HPA (`Rollout/api`) went from 1 to 5 replicas in about
+90 seconds (CPU 166% of the request at the end of the run).
+
+### Good version with analysis, five replicas (PR #111)
+
+The image built from `20f8f3f`, with `k6 run --vus 5` (about 750 requests/s) keeping the HPA at 5:
+
+| Time (UTC) | Step | Pods (canary + stable) | Canary share |
+| --- | --- | --- | --- |
+| 09:15:31 | 20% | 1 + 4 | 20.0% of requests/s in Prometheus (149.9 of 749.0 at 09:17:23); 25% of `curl` answers |
+| 09:18:41 | 50% | 3 + 3 | 51% of `curl` answers |
+| 09:21:39 | 100% | 5 | 100% |
+
+AnalysisRun `api-7bfcf745c-3`: **Successful**, "Run Terminated" when the last step was done. Five
+measurements per metric, 09:16:48 to 09:20:48: `error-ratio` 0 each time, `p95-latency` 0.017 to
+0.019 s.
+
+The same query split by hash, at 09:17:23, separates the versions:
+
+| `rollouts_pod_template_hash` | Pods | Requests/s | 5xx ratio | p95 |
+| --- | --- | --- | --- | --- |
+| `5766dcdfc6` (stable) | 4 | 599.2 | 0 | 0.019 s |
+| `7bfcf745c` (canary) | 1 | 149.9 | 0 | 0.019 s |
+
+### Bad version: the fault switch (PR #114, #115)
+
+A one-off check that the analysis stops a bad canary; the full drill with dashboards and a recording is
+separate. #114 set `FAULT_ERROR_RATE` to `0.25` in the pod template (same image), with `k6 --vus 2` and
+the `curl` loop running and the HPA at 5:
+
+| Time (UTC) | Event |
+| --- | --- |
+| 09:23:26 | #114 merged |
+| 09:23:52 | Canary pod ready, 1 + 4 pods; AnalysisRun `api-77b69d548d-4` starts |
+| 09:25:22 | First measurement: `error-ratio` **0.259** (> 0.072, Failed), `p95-latency` 0.009 s; the Rollout aborts |
+| 09:25:33 | Canary pod gone, 5 stable pods; Rollout `Degraded` (`RolloutAborted`) |
+
+At 09:25:20 the split query read 0.259 for the canary hash and 0 for the stable hash. Over all pods the
+`curl` loop saw 28 `500` out of 529 requests (5.3%) between 09:23:40 and 09:25:40: below the 7.2% page
+threshold, which is why the analysis looks only at the canary.
+
+Time to abort was 90 seconds after the canary was ready, all of it the `initialDelay`: the first
+measurement already failed.
+
+**Argo CD after an abort.** The sync of #114 kept retrying while the Rollout was Degraded (the app's
+`retry` policy: 5 attempts with backoff, each re-running the migration hook). #115, merged at 09:28:23,
+set the switch back to `0`; Argo CD started syncing it only at 09:34:53, when the last retry of the
+failed sync had ended. The new pod template matched the stable pods again, so the Rollout became
+Healthy at once without a new canary (09:35:14).
 
 ## Commands
 
