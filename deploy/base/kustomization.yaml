@@ -9,7 +9,7 @@ resources:
   - database.yaml
   - migrate-job.yaml
   - night-audit-cronjob.yaml
-  - deployment.yaml
+  - rollout.yaml
   - hpa.yaml
   - service.yaml
   - httproute.yaml
@@ -34,8 +34,8 @@ patches:
           argocd.argoproj.io/hook-delete-policy: BeforeHookCreation
           argocd.argoproj.io/sync-wave: "1"
   - patch: |-
-      apiVersion: apps/v1
-      kind: Deployment
+      apiVersion: argoproj.io/v1alpha1
+      kind: Rollout
       metadata:
         name: api
         annotations:

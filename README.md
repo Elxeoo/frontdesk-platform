@@ -27,7 +27,7 @@ application often, without putting check-in at risk?
 | Images | Multi-stage, non-root images; Trivy blocks fixable CRITICAL and HIGH findings; keyless cosign signatures on the digest; pushed to GHCR |
 | Supply chain | Third-party actions pinned to commit SHAs; Dependabot for pip, Docker and GitHub Actions |
 | Admission | Kyverno admits our images only when the release workflow on `main` signed them; in the `frontdesk` namespace it also rejects images tagged `latest` and containers without CPU and memory limits, and the namespace enforces the restricted Pod Security Standard |
-| Delivery | Argo CD follows `platform/argocd/` (app of apps, including Argo CD itself); sync waves start the database, then migrations, then the api and the screen; a bot PR promotes each new image digest |
+| Delivery | Argo CD follows `platform/argocd/` (app of apps, including Argo CD itself); sync waves start the database, then migrations, then the api and the screen; a bot PR promotes each new image digest; Argo Rollouts releases a new api version to part of the pods first (20%, then 50%, then all) ([ADR-0009](docs/adr/0009-api-as-rollout.md)) |
 | Traffic | Traefik implements Gateway API; one HTTPRoute serves `frontdesk.localhost` |
 | Observability | kube-prometheus-stack from Argo CD; Prometheus scrapes the api's OpenTelemetry metrics; SLIs, objectives and error budget in [docs/slo.md](docs/slo.md); RED and SLO dashboards loaded into Grafana from Git ([dashboards](docs/slo.md#dashboards)); a Blackbox probe through Traefik catches outages the api cannot see ([edge probe](docs/alerting.md#edge-probe)); which alerts should page in [docs/alerting.md](docs/alerting.md) (no alert is delivered to a phone yet) |
 | Azure | Terraform state in Azure Storage with Entra ID access and a subscription budget alert; Azure Pipelines applies the network module through Workload Identity Federation, with an approval before apply |
@@ -110,6 +110,7 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 | [0006](docs/adr/0006-gateway-api.md) | Gateway API with Traefik instead of Ingress |
 | [0007](docs/adr/0007-promotion-by-digest.md) | Promote images by digest through a bot pull request |
 | [0008](docs/adr/0008-kyverno-failure-policy.md) | Kyverno blocks new pods when it cannot decide |
+| [0009](docs/adr/0009-api-as-rollout.md) | The api runs as an Argo Rollout with replica-based canary steps |
 
 ## Roadmap
 
@@ -128,6 +129,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 
 - **No SBOM attestation.** Images are scanned and signed, but no software bill of materials is generated or attached to them. Cut to fit the project timeline. Next step: generate a CycloneDX SBOM with Trivy in `release.yml` and attach it to the image digest with `cosign attest`.
 - **Third-party images are not signature-checked.** Kyverno verifies only `ghcr.io/elxeoo/*`; the images of Argo CD, CloudNativePG and Kyverno itself are trusted through their pinned chart versions. Next step: verify their publishers' cosign signatures where they provide them.
+- **Canary weights are shares of pods, not of requests.** Without a traffic router, Traefik spreads requests over stable and canary pods alike, so "20%" is only as precise as the pod count allows: with the one api pod the idle lab runs, the first step is one canary next to one stable pod, about half of the requests ([ADR-0009](docs/adr/0009-api-as-rollout.md)). Next step: weighted routing through the Gateway API `HTTPRoute`, which Argo Rollouts drives through its Gateway API plugin.
 - **Browsers can keep the previous screen after a release.** The web image sets no cache headers, so a browser may reuse old JavaScript until a hard refresh. Next step: cache headers in `web/nginx.conf` that make the browser revalidate.
 
 ## License

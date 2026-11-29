@@ -1,12 +1,12 @@
-# The Deployment has no spec.replicas: if it had one, every Argo CD sync would reset the count this HPA set.
+# The Rollout has no spec.replicas: if it had one, every Argo CD sync would reset the count this HPA set.
 apiVersion: autoscaling/v2
 kind: HorizontalPodAutoscaler
 metadata:
   name: api
 spec:
   scaleTargetRef:
-    apiVersion: apps/v1
-    kind: Deployment
+    apiVersion: argoproj.io/v1alpha1
+    kind: Rollout
     name: api
   minReplicas: 2
   maxReplicas: 5
