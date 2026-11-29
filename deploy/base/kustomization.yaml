@@ -10,6 +10,7 @@ resources:
   - migrate-job.yaml
   - night-audit-cronjob.yaml
   - deployment.yaml
+  - hpa.yaml
   - service.yaml
   - httproute.yaml
   - networkpolicies.yaml
