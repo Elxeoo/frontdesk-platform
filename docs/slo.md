@@ -156,8 +156,8 @@ the time it took against the burn-rate arithmetic.
 
 **Setup.** One api replica. A `curl` loop through Traefik, one request at a time, read-only
 (rooms, one room, arrivals, in-house, departures, and a room that does not exist), ran from 06:57 to
-07:24 UTC. The fault switch `FAULT_ERROR_RATE` in
-[`deploy/base/deployment.yaml`](../deploy/base/deployment.yaml) was set to `0.25` by PR #92 and back
+07:24 UTC. The fault switch `FAULT_ERROR_RATE` in the api pod template
+(then `deploy/base/deployment.yaml`, now [`deploy/base/rollout.yaml`](../deploy/base/rollout.yaml)) was set to `0.25` by PR #92 and back
 to `0` by PR #93; Argo CD rolled the api pod both times. Before the fault, at 06:58, the four recorded
 series read `0`, `0`, `1` and `1` (no errors, every request under 0.5 s).
 
