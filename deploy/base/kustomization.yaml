@@ -40,6 +40,14 @@ patches:
         name: api
         annotations:
           argocd.argoproj.io/sync-wave: "2"
+  # An HPA whose target does not exist yet reports Degraded, and Argo CD stops the sync at that wave.
+  - patch: |-
+      apiVersion: autoscaling/v2
+      kind: HorizontalPodAutoscaler
+      metadata:
+        name: api
+        annotations:
+          argocd.argoproj.io/sync-wave: "3"
   - patch: |-
       apiVersion: batch/v1
       kind: CronJob
