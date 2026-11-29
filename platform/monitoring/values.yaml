@@ -37,6 +37,9 @@ prometheus:
 alertmanager:
   alertmanagerSpec:
     replicas: 1
+    # The default strategy adds namespace="monitoring" to every route, so no frontdesk alert would match.
+    alertmanagerConfigMatcherStrategy:
+      type: None
     resources:
       requests:
         cpu: 10m
