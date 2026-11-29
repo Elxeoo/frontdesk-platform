@@ -12,6 +12,7 @@ resources:
   - deployment.yaml
   - service.yaml
   - httproute.yaml
+  - networkpolicies.yaml
 patches:
   - patch: |-
       apiVersion: postgresql.cnpg.io/v1

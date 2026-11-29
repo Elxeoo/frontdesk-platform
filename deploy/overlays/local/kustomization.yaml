@@ -2,6 +2,7 @@ apiVersion: kustomize.config.k8s.io/v1beta1
 kind: Kustomization
 resources:
 - ../../base
+- networkpolicy-apiserver.yaml
 images:
 - digest: sha256:0fe8195d191d30d93ce1301990966d6e077613fab704d77073ea8ffe5b9f66f2
   name: ghcr.io/elxeoo/frontdesk-api

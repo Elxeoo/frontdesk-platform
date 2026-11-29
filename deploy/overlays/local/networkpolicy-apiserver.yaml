@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-db-to-apiserver
+  namespace: frontdesk
+spec:
+  podSelector:
+    matchLabels:
+      cnpg.io/cluster: frontdesk-db
+  policyTypes:
+    - Egress
+  egress:
+    # Policies see the node address after the kubernetes Service is translated, not 10.43.0.1:443.
+    # This is the k3d server node and can change if the cluster is recreated.
+    - to:
+        - ipBlock:
+            cidr: 172.21.0.2/32
+      ports:
+        - port: 6443
