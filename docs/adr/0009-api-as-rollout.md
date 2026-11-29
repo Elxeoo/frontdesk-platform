@@ -32,8 +32,9 @@ Deployment in the same sync, so the api can be without a ready pod for a few sec
   Prometheus time to scrape the canary pods (every 30 seconds).
 - **No traffic router.** Traefik sends each request to any ready pod behind the `api` Service, stable or
   canary alike. The weight is therefore a share of **pods**, and requests follow it only roughly.
-- Sync waves are unchanged: the Rollout carries `argocd.argoproj.io/sync-wave: "2"`, after the migration
-  hook and before the web pods.
+- Sync waves: the Rollout carries `argocd.argoproj.io/sync-wave: "2"`, after the migration hook. The HPA
+  moves to wave 3: in wave 0 it pointed at a Rollout that did not exist yet, reported Degraded, and the
+  first sync stopped there.
 
 ## Real weight per replica count
 
@@ -50,11 +51,14 @@ pod more than the HPA asks for (the default `maxSurge` of 25%, rounded up). With
 | 4 | 1 + 4 | 20% | 2 + 2 | 50% |
 | 5 (maximum) | 1 + 4 | 20% | 3 + 3 | 50% |
 
-On the idle local cluster the HPA runs one pod, so the 20% step is really 50%: one canary pod next to
+The lab runs matched the rows for 1 and 5 replicas (1 + 1; 1 + 4 and 3 + 3). On the idle local cluster the HPA runs one pod, so the 20% step is really 50%: one canary pod next to
 one stable pod. The 20% step means 20% only from four replicas up.
 
 ## Consequences
 
+- The switch cost what was expected: the `curl` loop through Traefik got `503` for 5 seconds while the
+  Deployment was gone and the Rollout's first pod was not ready yet (lab, 29 November 2026,
+  [canary releases](../canary.md#lab-runs-29-november-2026)).
 - The api's pods are created by the Rollouts controller, not by the Deployment controller.
   `kubectl rollout` and `kubectl set image deployment/api` no longer apply to the api;
   `kubectl argo rollouts get rollout api -n frontdesk` shows the steps and both ReplicaSets.

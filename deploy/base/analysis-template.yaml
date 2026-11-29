@@ -1,6 +1,6 @@
 # Thresholds come from docs/slo.md. A measurement passes when the canary stays within the error
 # budget (0.5%), fails at the error ratio that pages (7.2%, burn rate 14.4), and is inconclusive in
-# between or when there is no data, which pauses the Rollout for a person to decide.
+# between or when there is too little traffic, which pauses the Rollout for a person to decide.
 apiVersion: argoproj.io/v1alpha1
 kind: AnalysisTemplate
 metadata:
@@ -16,19 +16,21 @@ spec:
       failureLimit: 0
       # Allows one empty reading right after the canary pod starts.
       inconclusiveLimit: 1
-      # An empty result (no series yet) or NaN (0 requests / 0 requests) must not count as a pass.
+      # An empty result or NaN must not count as a pass.
       successCondition: len(result) > 0 && !isNaN(result[0]) && result[0] <= 0.005
       failureCondition: len(result) > 0 && !isNaN(result[0]) && result[0] > 0.072
       provider:
         prometheus:
           address: http://kube-prometheus-stack-prometheus.monitoring:9090
+          # The "> 0.5" leaves the result empty below 0.5 requests/s (60 in the window). The Blackbox
+          # probe alone sends one request a minute, and a ratio over one or two requests proves nothing.
           query: |
             (
               sum(rate(http_server_request_duration_seconds_count{job="frontdesk/api", rollouts_pod_template_hash="{{args.canary-hash}}", http_response_status_code=~"5.."}[2m]))
               or vector(0)
             )
             /
-            sum(rate(http_server_request_duration_seconds_count{job="frontdesk/api", rollouts_pod_template_hash="{{args.canary-hash}}"}[2m]))
+            (sum(rate(http_server_request_duration_seconds_count{job="frontdesk/api", rollouts_pod_template_hash="{{args.canary-hash}}"}[2m])) > 0.5)
     - name: p95-latency
       initialDelay: 90s
       interval: 1m
@@ -44,3 +46,5 @@ spec:
             histogram_quantile(0.95,
               sum by (le) (rate(http_server_request_duration_seconds_bucket{job="frontdesk/api", rollouts_pod_template_hash="{{args.canary-hash}}"}[2m]))
             )
+            and on ()
+            (sum(rate(http_server_request_duration_seconds_count{job="frontdesk/api", rollouts_pod_template_hash="{{args.canary-hash}}"}[2m])) > 0.5)
