@@ -1,0 +1,26 @@
+# A Kustomization, so Argo CD renders the dashboard JSON files into ConfigMaps instead of reading them as manifests.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - api-podmonitor.yaml
+  - night-audit-rule.yaml
+  - slo-rules.yaml
+# The Grafana sidecar loads every ConfigMap with this label, in any namespace.
+configMapGenerator:
+  - name: frontdesk-api-red-dashboard
+    namespace: monitoring
+    files:
+      - dashboards/frontdesk-api-red.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+  - name: frontdesk-api-slo-dashboard
+    namespace: monitoring
+    files:
+      - dashboards/frontdesk-api-slo.json
+    options:
+      labels:
+        grafana_dashboard: "1"
+generatorOptions:
+  # Nothing mounts these ConfigMaps by name, so a hash suffix would only rename them on every change.
+  disableNameSuffixHash: true
