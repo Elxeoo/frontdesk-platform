@@ -16,10 +16,57 @@ Alertmanager; routing will match the alert names below.
 | `KubeJobFailed` | Chart, group `kubernetes-apps` | A Job has been `Failed` for 15 minutes | A failed `migrate` Job stops the release; a failed `night-audit` Job leaves the business day open |
 | `NightAuditNotSucceeded` | [`night-audit-rule.yaml`](../platform/monitoring/config/night-audit-rule.yaml) | No successful night audit for 26 hours, for 15 minutes | The business day was not closed. Also catches a run that never starts, which `KubeJobFailed` cannot see |
 | `ApiErrorBudgetBurn` | [`slo-rules.yaml`](../platform/monitoring/config/slo-rules.yaml) | More than 7.2% of api requests answered `5xx` over both the last hour and the last 5 minutes | Burn rate 14.4: 2% of the 30-day error budget is gone and the errors are still happening ([SLO](slo.md#page-alert-fast-burn)) |
+| `FrontDeskEdgeProbeFailing` | [`edge-probe.yaml`](../platform/monitoring/config/edge-probe.yaml) | `GET /api/rooms` through Traefik, once a minute, has not returned `200` with a room list for 3 minutes | Guests cannot reach the api, and `ApiErrorBudgetBurn` may stay quiet ([below](#edge-probe)) |
 
 The night audit runs daily at 02:00 Europe/Istanbul. 26 hours is one day plus two hours for a late
 run and its retries. The rule reads `kube_cronjob_status_last_successful_time` from kube-state-metrics
 and falls back to the CronJob's creation time when it has never succeeded.
+
+## Edge probe
+
+`ApiErrorBudgetBurn` counts requests the api answered. When the database is down, every api pod
+fails `/readyz` within seconds, Kubernetes takes it out of the Service, and Traefik answers `503`
+by itself: from then on the api records nothing, and the burn rate has nothing to burn. The same
+happens if Traefik itself is down.
+
+The Blackbox exporter ([`blackbox-exporter.yaml`](../platform/argocd/apps/blackbox-exporter.yaml),
+values in [`blackbox-values.yaml`](../platform/monitoring/blackbox-values.yaml)) asks for
+`http://traefik.traefik.svc.cluster.local/api/rooms` with `Host: frontdesk.localhost` once a
+minute, the way a browser would. The check passes only on `200` with `"items"` in the body, so a page
+from the web container does not count as the api answering. Prometheus stores the result as
+`probe_success{job="frontdesk-edge"}`; `FrontDeskEdgeProbeFailing` fires after 3 minutes of `0`.
+
+No NetworkPolicy is needed today: the `monitoring` and `traefik` namespaces have none, and the
+`frontdesk` policies already let Traefik reach the api. If `monitoring` gets a default deny, the
+Blackbox pod needs egress to the Traefik pods on port 8000.
+
+### Drill, 29 November 2026
+
+Lab, synthetic traffic: k6 at 5 iterations per second through Traefik the whole time. The database
+was stopped with CloudNativePG fencing (`kubectl cnpg fencing on frontdesk-db '*' -n frontdesk`):
+PostgreSQL stops in both instances, the pods and volumes stay, and Argo CD does not undo it because
+the Cluster manifest in Git does not set that annotation. `fencing off` started it again.
+
+| Time (UTC) | Event |
+| --- | --- |
+| 08:18:01 | Last successful probe |
+| 08:18:08 | Database fenced; `curl http://frontdesk.localhost/api/rooms` already returns `503` |
+| 08:18:26 | No api pod Ready |
+| 08:19:01 | Probe fails: `probe_success` 0, `probe_http_status_code` 503 |
+| 08:19:30 | `FrontDeskEdgeProbeFailing` pending |
+| 08:22:30 | `FrontDeskEdgeProbeFailing` **firing** |
+| 08:23:01 | Database unfenced |
+| 08:23:17 | api pod Ready, `curl` returns `200` |
+| 08:24:01 | Probe succeeds again |
+| 08:24:18 | Alert resolved |
+
+**`ApiErrorBudgetBurn` stayed silent:** Prometheus has no `ALERTS` sample for it in the drill. The
+api answered about ten `503`s in the first seconds, before its readiness probe failed; after that it
+saw no requests at all, while Traefik kept answering k6 with `503`. The 1-hour error ratio stayed at
+0.0001. The 5-minute ratio jumped to 0.085 and then 1.0 as the last few requests it had counted were
+mostly errors, which only shows that the ratio means little once traffic stops reaching the api.
+
+Not shown: the page did not reach a phone, because no Telegram receiver exists yet (see above).
 
 ## Not paged
 

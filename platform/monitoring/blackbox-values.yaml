@@ -1,0 +1,22 @@
+config:
+  modules:
+    http_frontdesk_api:
+      prober: http
+      timeout: 5s
+      http:
+        preferred_ip_protocol: ip4
+        # Traefik picks the route by host name, and the cluster DNS does not know frontdesk.localhost.
+        headers:
+          Host: frontdesk.localhost
+        valid_status_codes: [200]
+        # A 200 from the web pages would mean the /api route is gone, not that the api answered.
+        fail_if_body_not_matches_regexp:
+          - '"items"'
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    cpu: 100m
+    memory: 64Mi

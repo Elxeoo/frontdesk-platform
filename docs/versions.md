@@ -27,3 +27,4 @@ Versions used to build and run this project. Updated when a tool is upgraded.
 | Traefik | v3.7.19 (Helm chart 42.4.1) | 2026-11-21 | Chart pinned in `platform/argocd/apps/traefik.yaml`; requires Kubernetes 1.30 or newer |
 | Gateway API CRDs | v1.6.3 (standard channel) | 2026-11-21 | Pinned in `platform/argocd/apps/gateway-api.yaml`; the version Traefik v3.7 documents support for (v1.7.0 is newer) |
 | kube-prometheus-stack | Helm chart 94.2.1 (Prometheus Operator v0.95.2, Prometheus v3.16.0, Alertmanager v0.35.1, Grafana 13.3.2, kube-state-metrics v2.20.0) | 2026-11-29 | Chart pinned in `platform/argocd/apps/kube-prometheus-stack.yaml`; requires Kubernetes 1.25 or newer |
+| Blackbox exporter | v0.29.1 (Helm chart prometheus-blackbox-exporter 12.0.0) | 2026-11-29 | Chart pinned in `platform/argocd/apps/blackbox-exporter.yaml`; since 12.0.0 the default pod meets the restricted Pod Security Standard; requires Kubernetes 1.21 or newer |

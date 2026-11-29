@@ -22,14 +22,14 @@ application often, without putting check-in at risk?
 
 | Area | What is in place |
 | --- | --- |
-| Application | Reception screen, reservation API, nightly audit CronJob (02:00 Europe/Istanbul), PostgreSQL with two instances managed by CloudNativePG |
+| Application | Reception screen, reservation API, nightly audit CronJob (02:00 Europe/Istanbul), PostgreSQL with two instances managed by CloudNativePG; the api scales on CPU with an HPA ([load test](docs/load-test.md)) |
 | Pull requests | Lint, tests against PostgreSQL, and a smoke test of the platform contract on the built images; `main` accepts changes only through a PR with these checks green |
 | Images | Multi-stage, non-root images; Trivy blocks fixable CRITICAL and HIGH findings; keyless cosign signatures on the digest; pushed to GHCR |
 | Supply chain | Third-party actions pinned to commit SHAs; Dependabot for pip, Docker and GitHub Actions |
 | Admission | Kyverno admits our images only when the release workflow on `main` signed them; in the `frontdesk` namespace it also rejects images tagged `latest` and containers without CPU and memory limits, and the namespace enforces the restricted Pod Security Standard |
 | Delivery | Argo CD follows `platform/argocd/` (app of apps, including Argo CD itself); sync waves start the database, then migrations, then the api and the screen; a bot PR promotes each new image digest |
 | Traffic | Traefik implements Gateway API; one HTTPRoute serves `frontdesk.localhost` |
-| Observability | kube-prometheus-stack from Argo CD; Prometheus scrapes the api's OpenTelemetry metrics; SLIs, objectives and error budget in [docs/slo.md](docs/slo.md); RED and SLO dashboards loaded into Grafana from Git ([dashboards](docs/slo.md#dashboards)); which alerts should page in [docs/alerting.md](docs/alerting.md) (no alert is delivered to a phone yet) |
+| Observability | kube-prometheus-stack from Argo CD; Prometheus scrapes the api's OpenTelemetry metrics; SLIs, objectives and error budget in [docs/slo.md](docs/slo.md); RED and SLO dashboards loaded into Grafana from Git ([dashboards](docs/slo.md#dashboards)); a Blackbox probe through Traefik catches outages the api cannot see ([edge probe](docs/alerting.md#edge-probe)); which alerts should page in [docs/alerting.md](docs/alerting.md) (no alert is delivered to a phone yet) |
 | Azure | Terraform state in Azure Storage with Entra ID access and a subscription budget alert; Azure Pipelines applies the network module through Workload Identity Federation, with an approval before apply |
 
 ## How a change reaches the cluster

@@ -1,0 +1,45 @@
+# Asks for the room list through Traefik, the way a browser does. The api's own metrics cannot see a request
+# that never reaches it: with the database down every api pod fails /readyz, Traefik answers 503 by itself,
+# and the burn-rate alert has no requests to count.
+apiVersion: monitoring.coreos.com/v1
+kind: Probe
+metadata:
+  name: frontdesk-edge
+  namespace: monitoring
+  labels:
+    # The chart's Prometheus selects only probes that carry its release label.
+    release: kube-prometheus-stack
+spec:
+  jobName: frontdesk-edge
+  interval: 60s
+  module: http_frontdesk_api
+  prober:
+    url: prometheus-blackbox-exporter.monitoring.svc:9115
+  targets:
+    staticConfig:
+      static:
+        - http://traefik.traefik.svc.cluster.local/api/rooms
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: frontdesk-edge
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: frontdesk-edge
+      rules:
+        - alert: FrontDeskEdgeProbeFailing
+          # A single failed probe does not page; three minutes of them do.
+          expr: probe_success{job="frontdesk-edge"} == 0
+          for: 3m
+          labels:
+            severity: critical
+          annotations:
+            summary: GET /api/rooms through Traefik has failed for 3 minutes.
+            description: >-
+              Guests cannot reach the api. The burn-rate alert can stay quiet here, because requests that
+              Traefik rejects never reach the api. Check that the api pods are Ready, the database
+              in the frontdesk namespace, and Traefik.
