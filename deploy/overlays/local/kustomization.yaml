@@ -8,6 +8,11 @@ images:
   name: ghcr.io/elxeoo/frontdesk-api
 - digest: sha256:36549bbdb3435ddf2d2e9fd55b7390fa55ce5fc2371561a44a59889076363550
   name: ghcr.io/elxeoo/frontdesk-web
-replicas:
-- count: 1
-  name: api
+patches:
+- patch: |-
+    apiVersion: autoscaling/v2
+    kind: HorizontalPodAutoscaler
+    metadata:
+      name: api
+    spec:
+      minReplicas: 1

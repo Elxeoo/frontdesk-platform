@@ -3,7 +3,6 @@ kind: Deployment
 metadata:
   name: api
 spec:
-  replicas: 2
   selector:
     matchLabels:
       app.kubernetes.io/name: api
@@ -53,7 +52,8 @@ spec:
             periodSeconds: 5
           resources:
             requests:
-              cpu: 50m
+              # One pod used about 215m at 120 requests/s in the lab. The HPA computes utilization against this value.
+              cpu: 200m
               memory: 128Mi
             limits:
               cpu: 500m
