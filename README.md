@@ -1,11 +1,12 @@
 # FrontDesk Platform
 
-A hotel front-desk application running on a platform I am building myself: signed container images,
-policy-as-code, GitOps delivery, SLO-based canary releases, and Azure infrastructure provisioned with
-Terraform and Azure Pipelines.
+A hotel front-desk application and the platform that runs it: signed container images, policy-as-code,
+GitOps delivery, SLO-based canary releases, and Azure infrastructure provisioned with Terraform and
+Azure Pipelines.
 
-> **Status:** work in progress. The application runs on a local Kubernetes cluster and is delivered by
-> GitOps from this repository. Network policy, SLO alerts and dashboards, canary releases and AKS come next (see
+> **Status:** work in progress. The application runs on a local Kubernetes cluster, delivered by GitOps
+> from this repository, behind default-deny network policies, with SLO alerts that reach a phone and canary
+> releases judged by Prometheus. A bad-release demo, a database failover game day and AKS come next (see
 > [Roadmap](#roadmap)). Only what is listed under [What works today](#what-works-today) has been built
 > and run.
 
@@ -29,7 +30,8 @@ application often, without putting check-in at risk?
 | Admission | Kyverno admits our images only when the release workflow on `main` signed them; in the `frontdesk` namespace it also rejects images tagged `latest` and containers without CPU and memory limits, and the namespace enforces the restricted Pod Security Standard |
 | Delivery | Argo CD follows `platform/argocd/` (app of apps, including Argo CD itself); sync waves start the database, then migrations, then the api and the screen; a bot PR promotes each new image digest; Argo Rollouts releases a new api version to part of the pods first (20%, then 50%, then all) ([ADR-0009](docs/adr/0009-api-as-rollout.md)) while Prometheus checks the canary pods' error ratio and p95 against the SLO thresholds and aborts on a failure ([canary releases](docs/canary.md)) |
 | Traffic | Traefik implements Gateway API; one HTTPRoute serves `frontdesk.localhost` |
-| Observability | kube-prometheus-stack from Argo CD; Prometheus scrapes the api's OpenTelemetry metrics; SLIs, objectives and error budget in [docs/slo.md](docs/slo.md); RED and SLO dashboards loaded into Grafana from Git ([dashboards](docs/slo.md#dashboards)); a Blackbox probe through Traefik catches outages the api cannot see ([edge probe](docs/alerting.md#edge-probe)); which alerts should page in [docs/alerting.md](docs/alerting.md) (no alert is delivered to a phone yet) |
+| Network | The `frontdesk` namespace denies all ingress and egress by default; NetworkPolicies open only DNS, Traefik to the web and api, Prometheus to the api, the app to PostgreSQL, and the CloudNativePG operator and replication paths |
+| Observability | kube-prometheus-stack from Argo CD; Prometheus scrapes the api's OpenTelemetry metrics; SLIs, objectives and error budget in [docs/slo.md](docs/slo.md); RED and SLO dashboards loaded into Grafana from Git ([dashboards](docs/slo.md#dashboards)); a Blackbox probe through Traefik catches outages the api cannot see ([edge probe](docs/alerting.md#edge-probe)); paging alerts go to Telegram, and Alertmanager's Watchdog pings an outside heartbeat every minute so a silent alert pipeline is noticed too ([alerting](docs/alerting.md)) |
 | Azure | Terraform state in Azure Storage with Entra ID access and a subscription budget alert; Azure Pipelines applies the network module through Workload Identity Federation, with an approval before apply |
 
 ## How a change reaches the cluster
@@ -78,6 +80,7 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 | Command | What it does |
 | --- | --- |
 | `make up` | Creates the k3d cluster, installs CloudNativePG and Argo CD with Helm, creates the Grafana admin Secret, and applies the root Application; Argo CD deploys everything else from Git |
+| `make telegram-secret` | Asks for the Telegram bot token and stores it as the Secret Alertmanager uses for paging alerts |
 | `make heartbeat-secret` | Asks for the healthchecks.io ping URL and stores it as the `alertmanager-heartbeat` Secret; Watchdog pings it every minute |
 | `make down` | Deletes the local cluster |
 | `make test` | Runs the application tests; database tests are skipped unless `TEST_DATABASE_URL` is set |
@@ -115,11 +118,13 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 
 ## Roadmap
 
+Done: network policy, observability with SLO alerting, Telegram paging and an outside heartbeat, api
+autoscaling, and canary releases with automated analysis.
+
 | Next | Goal |
 | --- | --- |
-| Network policy | Pods accept traffic only from the components that need them |
-| Observability | Prometheus metrics, dashboards, SLO alerts to Telegram |
-| Canary releases | Argo Rollouts promotes or rolls back a release based on SLO metrics |
+| Bad-release demo | A release that breaks the SLO is stopped and rolled back by the canary analysis, recorded end to end |
+| Database failover game day | Kill the PostgreSQL primary under load and measure what check-in sees while CloudNativePG promotes the replica |
 | Azure | The same platform on AKS, provisioned with Terraform and Azure Pipelines |
 
 ## Conventions
