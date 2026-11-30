@@ -19,6 +19,15 @@ spec:
         config:
           # The default marks the ConfigMap helm.sh/resource-policy: keep; Kyverno's Argo CD notes advise against it.
           preserve: false
+        reportsController:
+          resources:
+            # At the chart's 128Mi limit the kernel keeps evicting and re-reading this controller's file
+            # pages (hundreds of major faults a second while the other controllers have none), lease
+            # renewals miss their deadline and the controller restarts.
+            limits:
+              memory: 256Mi
+            requests:
+              memory: 128Mi
   destination:
     server: https://kubernetes.default.svc
     namespace: kyverno
