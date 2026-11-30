@@ -29,6 +29,20 @@ with `az keyvault secret set`. Microsoft-hosted agents have no fixed IP, and the
   address comes from the secret pipeline variable `keyVaultAllowedIp` and is never committed. When the variable is
   not set, public network access is disabled and only the private endpoint works.
 
+## From the vault into the cluster: not built yet
+
+The planned path is External Secrets Operator on AKS. Its service account `external-secrets/external-secrets` signs
+in as `id-frontdesk-external-secrets` through Workload Identity; the identity, its Key Vault Secrets User role and
+the federated credential already exist in Terraform. A `ClusterSecretStore` would point at the vault's URI, and an
+`ExternalSecret` would write `alertmanager-telegram` in `monitoring` from a vault secret and refresh it on an
+interval, so a rotated token reaches the cluster without anyone running `kubectl`.
+
+It is not installed yet. On AKS nothing reads the token: the local cluster sends the Telegram alerts and the
+heartbeat, and the AKS overlay leaves that routing out so messages are not doubled
+([ADR-0012](0012-argo-bootstrap.md)). On k3d there is no Workload Identity, so the operator would need a client
+secret to sign in to the vault, which is one more secret to keep by hand. Until AKS sends the alerts, the token stays
+in a Secret created by hand with `make telegram-secret`.
+
 ## Consequences
 
 **Positive**
