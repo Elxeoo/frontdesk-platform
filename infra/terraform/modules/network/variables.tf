@@ -33,3 +33,15 @@ variable "private_dns_zone_names" {
   type        = set(string)
   default     = []
 }
+
+variable "http_allowed_ip" {
+  description = "Single public IPv4 address allowed to reach port 80 in the AKS subnet, where the ingress load balancer forwards. Null keeps all inbound internet traffic closed."
+  type        = string
+  default     = null
+  sensitive   = true
+
+  validation {
+    condition     = var.http_allowed_ip == null || can(regex("^(\\d{1,3}\\.){3}\\d{1,3}$", var.http_allowed_ip))
+    error_message = "http_allowed_ip must be a single IPv4 address without a prefix length, or null."
+  }
+}

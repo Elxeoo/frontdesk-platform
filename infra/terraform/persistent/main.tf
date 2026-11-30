@@ -27,6 +27,8 @@ module "network" {
   private_endpoint_subnet_address_prefixes = ["10.1.1.0/27"]
 
   private_dns_zone_names = [local.key_vault_dns_zone, local.blob_dns_zone]
+
+  http_allowed_ip = var.key_vault_allowed_ip
 }
 
 module "keyvault" {
