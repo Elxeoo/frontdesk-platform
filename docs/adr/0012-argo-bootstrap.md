@@ -36,10 +36,13 @@ change to the bot, and only after the local canary has accepted them.
 **AKS differences.**
 
 - The `HTTPRoute` has no host name: the platform is reached through the public IP of Traefik's `LoadBalancer`
-  Service, which is new with every cluster.
+  Service, which is new with every cluster. `nsg-aks` admits port 80 only from the operator's IP
+  (`AllowHttpFromOperator`, persistent layer); the health checks of `/healthz`, `/readyz` and `/metrics` stay inside
+  the cluster, because the route sends only `/api` to the api.
 - The database's API server policy is written by `make aks-up` from the address in the `default/kubernetes`
   EndpointSlice. The local overlay's policy, which names the k3d server, is removed. On this cluster a standard
-  NetworkPolicy with that address as an `ipBlock` lets a pod reach the API server, and a pod without it times out.
+  NetworkPolicy with that address as an `ipBlock` lets a pod reach the API server, and a pod without it times out;
+  with the policy in place, both database instances start and report a healthy cluster.
 - The night audit runs as the `night-audit` service account, annotated with the client ID of
   `id-frontdesk-night-audit`, and writes `night-audit/<date>.json` to the `night-audit-reports` container
   (`REPORT_TARGET=blob`). Its egress opens HTTPS to the private endpoint subnet and to public addresses for
@@ -59,12 +62,15 @@ change to the bot, and only after the local canary has accepted them.
 **Negative**
 
 - The API server policy is outside Git: Argo CD does not show it, and if AKS moves the API server to another
-  address while the cluster lives, the database loses its API access until `make aks-up` writes it again.
+  address while the cluster lives, the database loses its API access until the policy is written again with the
+  new address.
 - The night audit may open HTTPS connections to any public address, not only Entra ID.
 - On AKS, a new digest during the day starts a canary with no traffic; the analysis is inconclusive and the
   Rollout pauses until someone sends traffic or promotes it. The first deployment of each day has no stable
   version and starts at full weight.
 - Alerts on AKS reach no one; they are visible only in Alertmanager and Grafana.
+- The platform does not fit on one `Standard_B2as_v2` node next to the AKS system pods: on the first sync,
+  Prometheus waited for CPU and the autoscaler added a second node, so a day on AKS bills two nodes.
 - `platform/argocd/apps/kustomization.yaml` must list every new app file, or neither cluster gets it.
 
 ## Alternatives considered
