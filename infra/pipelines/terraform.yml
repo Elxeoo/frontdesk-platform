@@ -12,6 +12,15 @@ pr:
   paths:
     include: [infra/terraform, infra/pipelines]
 
+# Pushes and pull requests use the default. The AKS layer costs money while it exists, so it
+# is planned and applied only from a manual run that selects it.
+parameters:
+  - name: layer
+    displayName: Terraform layer to plan and apply
+    type: string
+    default: persistent
+    values: [persistent, aks]
+
 pool:
   vmImage: ubuntu-24.04
 
@@ -19,7 +28,7 @@ variables:
   terraformVersion: 1.17.1
   tflintVersion: v0.65.0
   trivyVersion: 0.76.2
-  rootDir: infra/terraform/persistent
+  rootDir: infra/terraform/${{ parameters.layer }}
 
 stages:
   - stage: Validate
@@ -33,11 +42,14 @@ stages:
           - bash: terraform fmt -check -recursive infra/terraform
             displayName: terraform fmt
 
-          # No backend: this stage reads only the code, never the state.
+          # No backend: this stage reads only the code, never the state. Every root is
+          # validated, whichever layer the run plans.
           - bash: |
               set -euo pipefail
-              terraform -chdir=$(rootDir) init -backend=false -input=false
-              terraform -chdir=$(rootDir) validate
+              for dir in bootstrap persistent aks; do
+                terraform -chdir=infra/terraform/$dir init -backend=false -input=false
+                terraform -chdir=infra/terraform/$dir validate
+              done
             displayName: terraform validate
 
           - bash: |
@@ -81,14 +93,22 @@ stages:
                 set -euo pipefail
                 export TF_VAR_subscription_id="$(az account show --query id -o tsv)"
                 # Azure Pipelines leaves a macro as literal text when its variable is not defined.
-                [[ "$KV_ALLOWED_IP" == '$('* ]] || export TF_VAR_key_vault_allowed_ip="$KV_ALLOWED_IP"
-                [[ "$KV_OFFICER_OBJECT_ID" == '$('* ]] || export TF_VAR_key_vault_secrets_officer_object_id="$KV_OFFICER_OBJECT_ID"
+                # Both layers open access to the same operator; Terraform ignores TF_VAR_
+                # variables that the selected layer does not declare.
+                if [[ "$OPERATOR_IP" != '$('* ]]; then
+                  export TF_VAR_key_vault_allowed_ip="$OPERATOR_IP"
+                  export TF_VAR_api_server_allowed_ip="$OPERATOR_IP"
+                fi
+                if [[ "$OPERATOR_OBJECT_ID" != '$('* ]]; then
+                  export TF_VAR_key_vault_secrets_officer_object_id="$OPERATOR_OBJECT_ID"
+                  export TF_VAR_cluster_admin_object_id="$OPERATOR_OBJECT_ID"
+                fi
                 terraform -chdir=$(rootDir) init -input=false
                 terraform -chdir=$(rootDir) plan -input=false -out=tfplan
             # Set in the pipeline's Variables UI, never in Git; secret variables reach scripts only through env.
             env:
-              KV_ALLOWED_IP: $(keyVaultAllowedIp)
-              KV_OFFICER_OBJECT_ID: $(keyVaultSecretsOfficerObjectId)
+              OPERATOR_IP: $(keyVaultAllowedIp)
+              OPERATOR_OBJECT_ID: $(keyVaultSecretsOfficerObjectId)
 
           # Apply runs this exact file, so what was reviewed is what gets built.
           - publish: $(rootDir)/tfplan

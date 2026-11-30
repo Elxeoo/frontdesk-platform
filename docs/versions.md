@@ -5,6 +5,7 @@ Versions used to build and run this project. Updated when a tool is upgraded.
 | Tool | Version | Recorded | Note |
 | --- | --- | --- | --- |
 | Kubernetes (k3s) | v1.36.6+k3s1 | 2026-11-13 | Local cluster image, pinned in `infra/k3d/cluster.yaml`; newest minor CloudNativePG 1.30 supports; GA on AKS |
+| Kubernetes (AKS) | 1.36 (newest patch 1.36.5 in Austria East) | 2026-11-30 | Minor pinned in `infra/terraform/aks/main.tf`; AKS picks the patch at creation (`az aks get-versions -l austriaeast`) |
 | kubectl | v1.37.2 | 2026-11-12 | Within ±1 minor of the cluster |
 | Kustomize | v5.8.1 | 2026-11-12 | Built into kubectl |
 | k3d | v5.9.0 | 2026-11-12 | |

@@ -1,0 +1,54 @@
+# Removes the AKS layer, and only that layer: the directory and its state key are fixed
+# below, and the persistent layer is read there through data sources, which a destroy
+# never deletes. Runs on demand and every night as a backstop for a forgotten cluster.
+trigger: none
+pr: none
+
+schedules:
+  # Cron is evaluated in UTC; Istanbul is UTC+3 all year, so this is 02:00 there.
+  # always: a cluster created and left running does not change the code, and without
+  # it the schedule would skip the night.
+  - cron: "0 23 * * *"
+    displayName: Nightly AKS teardown
+    branches:
+      include: [main]
+    always: true
+
+pool:
+  vmImage: ubuntu-24.04
+
+variables:
+  terraformVersion: 1.17.1
+  rootDir: infra/terraform/aks
+
+# No environment and no approval: a scheduled run happens while nobody is awake to
+# approve it, and a run left waiting would leave the cluster billing until morning.
+jobs:
+  - job: destroy
+    steps:
+      - template: steps/install-terraform.yml
+        parameters:
+          version: ${{ variables.terraformVersion }}
+
+      - task: AzureCLI@2
+        displayName: terraform destroy (AKS layer)
+        inputs:
+          azureSubscription: sc-azure-frontdesk
+          scriptType: bash
+          scriptLocation: inlineScript
+          inlineScript: |
+            set -euo pipefail
+            export TF_VAR_subscription_id="$(az account show --query id -o tsv)"
+            terraform -chdir=$(rootDir) init -input=false
+            terraform -chdir=$(rootDir) plan -destroy -input=false -out=destroy.tfplan
+
+            # Refuse to run if the plan would delete a resource type the AKS layer does
+            # not own, such as a VNet or vault that someone moved into this state.
+            allowed='["azurerm_kubernetes_cluster","azurerm_federated_identity_credential","azurerm_role_assignment","azurerm_user_assigned_identity"]'
+            terraform -chdir=$(rootDir) show -json destroy.tfplan \
+              | jq -e --argjson allowed "$allowed" '
+                  [.resource_changes[]? | select(.change.actions | index("delete")) | .type]
+                  | map(select(. as $t | $allowed | index($t) | not))
+                  | if length == 0 then true else ("refusing to delete: \(unique)\n" | halt_error(1)) end' >/dev/null
+
+            terraform -chdir=$(rootDir) apply -input=false destroy.tfplan

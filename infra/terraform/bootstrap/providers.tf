@@ -13,5 +13,7 @@ provider "azurerm" {
     "Microsoft.KeyVault",
     "Microsoft.ManagedIdentity",
     "Microsoft.Network",
+    "Microsoft.ContainerService",
+    "Microsoft.Compute",
   ]
 }
