@@ -80,8 +80,15 @@ stages:
               inlineScript: |
                 set -euo pipefail
                 export TF_VAR_subscription_id="$(az account show --query id -o tsv)"
+                # Azure Pipelines leaves a macro as literal text when its variable is not defined.
+                [[ "$KV_ALLOWED_IP" == '$('* ]] || export TF_VAR_key_vault_allowed_ip="$KV_ALLOWED_IP"
+                [[ "$KV_OFFICER_OBJECT_ID" == '$('* ]] || export TF_VAR_key_vault_secrets_officer_object_id="$KV_OFFICER_OBJECT_ID"
                 terraform -chdir=$(rootDir) init -input=false
                 terraform -chdir=$(rootDir) plan -input=false -out=tfplan
+            # Set in the pipeline's Variables UI, never in Git; secret variables reach scripts only through env.
+            env:
+              KV_ALLOWED_IP: $(keyVaultAllowedIp)
+              KV_OFFICER_OBJECT_ID: $(keyVaultSecretsOfficerObjectId)
 
           # Apply runs this exact file, so what was reviewed is what gets built.
           - publish: $(rootDir)/tfplan

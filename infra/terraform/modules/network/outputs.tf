@@ -12,3 +12,8 @@ output "private_endpoint_subnet_id" {
   description = "ID of the private endpoint subnet."
   value       = azurerm_subnet.private_endpoint.id
 }
+
+output "private_dns_zone_ids" {
+  description = "IDs of the private DNS zones, keyed by zone name."
+  value       = { for name, zone in azurerm_private_dns_zone.main : name => zone.id }
+}

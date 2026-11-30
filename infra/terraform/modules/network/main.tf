@@ -40,3 +40,19 @@ resource "azurerm_subnet_network_security_group_association" "private_endpoint" 
   subnet_id                 = azurerm_subnet.private_endpoint.id
   network_security_group_id = azurerm_network_security_group.private_endpoint.id
 }
+
+resource "azurerm_private_dns_zone" "main" {
+  for_each = var.private_dns_zone_names
+
+  name                = each.value
+  resource_group_name = var.resource_group_name
+}
+
+resource "azurerm_private_dns_zone_virtual_network_link" "main" {
+  for_each = var.private_dns_zone_names
+
+  name                 = var.vnet_name
+  private_dns_zone_id  = azurerm_private_dns_zone.main[each.value].id
+  virtual_network_id   = azurerm_virtual_network.main.id
+  registration_enabled = false
+}

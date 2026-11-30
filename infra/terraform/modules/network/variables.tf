@@ -27,3 +27,9 @@ variable "private_endpoint_subnet_address_prefixes" {
   description = "Address prefixes of the private endpoint subnet, in CIDR notation."
   type        = list(string)
 }
+
+variable "private_dns_zone_names" {
+  description = "Private DNS zones to create and link to the virtual network, such as privatelink.vaultcore.azure.net."
+  type        = set(string)
+  default     = []
+}
