@@ -25,6 +25,25 @@ resource "azurerm_network_security_group" "aks" {
   resource_group_name = var.resource_group_name
 }
 
+# The destination is any address because the load balancer keeps the public frontend IP as
+# the destination (floating IP), and that IP is new with every cluster. The rule sits on the
+# subnet; AKS still adds its own rules for the service on the node NICs.
+resource "azurerm_network_security_rule" "aks_http_from_operator" {
+  count = nonsensitive(var.http_allowed_ip != null) ? 1 : 0
+
+  name                        = "AllowHttpFromOperator"
+  priority                    = 100
+  direction                   = "Inbound"
+  access                      = "Allow"
+  protocol                    = "Tcp"
+  source_port_range           = "*"
+  destination_port_range      = "80"
+  source_address_prefix       = var.http_allowed_ip
+  destination_address_prefix  = "*"
+  resource_group_name         = var.resource_group_name
+  network_security_group_name = azurerm_network_security_group.aks.name
+}
+
 resource "azurerm_subnet_network_security_group_association" "aks" {
   subnet_id                 = azurerm_subnet.aks.id
   network_security_group_id = azurerm_network_security_group.aks.id
