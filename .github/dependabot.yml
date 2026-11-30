@@ -5,6 +5,11 @@ updates:
     directory: "/app"
     schedule:
       interval: "weekly"
+    groups:
+      # httpx2/httpcore2 and pydantic/pydantic-core pin each other exactly, so single-package
+      # bumps never resolve; one PR a week also means one release and one canary
+      app-python:
+        patterns: ["*"]
     commit-message:
       prefix: "build"
       include: "scope"
