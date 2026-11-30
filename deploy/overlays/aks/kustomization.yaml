@@ -1,0 +1,48 @@
+# Built on the local overlay, not on base: the release bot writes new image digests only into the local
+# overlay, so AKS runs exactly the digests that went through the canary there.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../local
+  - night-audit-serviceaccount.yaml
+  - networkpolicy-night-audit.yaml
+patches:
+  # The local policy names the k3d server's address. The AKS API server gets a new address with every
+  # cluster, so make aks-up creates this policy from the live address instead (ADR-0012).
+  - patch: |-
+      $patch: delete
+      apiVersion: networking.k8s.io/v1
+      kind: NetworkPolicy
+      metadata:
+        name: allow-db-to-apiserver
+        namespace: frontdesk
+  # Reached through the Traefik load balancer's public IP, which has no host name to match.
+  - target:
+      kind: HTTPRoute
+      name: frontdesk
+    patch: |-
+      - op: remove
+        path: /spec/hostnames
+  # The label asks the AKS Workload Identity webhook to inject the token file and the Entra ID settings.
+  - patch: |-
+      apiVersion: batch/v1
+      kind: CronJob
+      metadata:
+        name: night-audit
+        namespace: frontdesk
+      spec:
+        jobTemplate:
+          spec:
+            template:
+              metadata:
+                labels:
+                  azure.workload.identity/use: "true"
+              spec:
+                serviceAccountName: night-audit
+                containers:
+                  - name: night-audit
+                    env:
+                      - name: REPORT_TARGET
+                        value: blob
+                      - name: REPORT_CONTAINER_URL
+                        value: https://stfrontdeskelxeoo.blob.core.windows.net/night-audit-reports

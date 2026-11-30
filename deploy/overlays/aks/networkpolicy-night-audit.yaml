@@ -1,0 +1,29 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-night-audit-to-azure
+  namespace: frontdesk
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: night-audit
+  policyTypes:
+    - Egress
+  egress:
+    # Blob Storage, through its private endpoint in snet-private-endpoints.
+    - to:
+        - ipBlock:
+            cidr: 10.1.1.0/27
+      ports:
+        - port: 443
+    # Entra ID, which exchanges the service account token for an access token. A NetworkPolicy cannot name a
+    # host and login.microsoftonline.com has no fixed addresses, so this opens HTTPS to public addresses.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+      ports:
+        - port: 443

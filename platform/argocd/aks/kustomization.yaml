@@ -1,0 +1,29 @@
+# The apps of the local cluster, with the AKS differences as patches. Everything not patched here runs the same
+# chart, version and values on both clusters.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../apps
+patches:
+  - target:
+      kind: Application
+      name: frontdesk
+    patch: |-
+      - op: replace
+        path: /spec/source/path
+        value: deploy/overlays/aks
+  - target:
+      kind: Application
+      name: monitoring-config
+    patch: |-
+      - op: replace
+        path: /spec/source/path
+        value: platform/monitoring/aks
+  # make aks-up installs the chart with the same two files, so the first sync finds no difference.
+  - target:
+      kind: Application
+      name: argocd
+    patch: |-
+      - op: add
+        path: /spec/sources/0/helm/valueFiles/-
+        value: $values/platform/argocd/values-aks.yaml

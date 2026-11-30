@@ -1,0 +1,14 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+  - ../config
+patches:
+  # The Telegram and heartbeat Secrets exist only on the local cluster, which already sends both; a second
+  # sender would double every message.
+  - patch: |-
+      $patch: delete
+      apiVersion: monitoring.coreos.com/v1alpha1
+      kind: AlertmanagerConfig
+      metadata:
+        name: phone
+        namespace: monitoring
