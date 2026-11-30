@@ -4,7 +4,7 @@ data "azurerm_subscription" "current" {}
 resource "azurerm_consumption_budget_subscription" "monthly" {
   name            = "budget-frontdesk-monthly"
   subscription_id = data.azurerm_subscription.current.id
-  amount          = 25
+  amount          = 50
   time_grain      = "Monthly"
 
   time_period {
