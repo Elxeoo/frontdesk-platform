@@ -83,6 +83,7 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 | `make telegram-secret` | Asks for the Telegram bot token and stores it as the Secret Alertmanager uses for paging alerts |
 | `make heartbeat-secret` | Asks for the healthchecks.io ping URL and stores it as the `alertmanager-heartbeat` Secret; Watchdog pings it every minute |
 | `make down` | Deletes the local cluster |
+| `make aks-up` | On an AKS cluster created by the pipeline: fetches its credentials into `~/.kube/aks-frontdesk`, installs CloudNativePG and Argo CD, and applies the AKS root Application ([ADR-0012](docs/adr/0012-argo-bootstrap.md)) |
 | `make test` | Runs the application tests; database tests are skipped unless `TEST_DATABASE_URL` is set |
 | `make lint` | Checks the code with ruff and renders the Kubernetes manifests |
 
@@ -115,6 +116,9 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 | [0007](docs/adr/0007-promotion-by-digest.md) | Promote images by digest through a bot pull request |
 | [0008](docs/adr/0008-kyverno-failure-policy.md) | Kyverno blocks new pods when it cannot decide |
 | [0009](docs/adr/0009-api-as-rollout.md) | The api runs as an Argo Rollout with replica-based canary steps |
+| [0010](docs/adr/0010-key-vault-access.md) | Key Vault without purge protection, reachable from one IP |
+| [0011](docs/adr/0011-aks-daily-layer.md) | AKS as a daily Terraform layer with a nightly teardown |
+| [0012](docs/adr/0012-argo-bootstrap.md) | Argo CD bootstrap on AKS with `make aks-up`, AKS differences as overlays |
 
 ## Roadmap
 
