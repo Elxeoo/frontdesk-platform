@@ -8,6 +8,8 @@ on:
       - "deploy/**"              # loop guard for bot commits; not applied to tag pushes
       - "docs/**"
       - "**.md"
+      - "infra/**"               # Terraform and pipelines; they change no image
+      - "platform/**"            # cluster add-ons applied by Argo CD; they change no image
 
 permissions:
   contents: read
