@@ -10,6 +10,7 @@ provider "azurerm" {
   resource_providers_to_register = [
     "Microsoft.Storage",
     "Microsoft.Consumption",
+    "Microsoft.KeyVault",
     "Microsoft.ManagedIdentity",
     "Microsoft.Network",
   ]
