@@ -6,9 +6,9 @@ Azure Pipelines.
 
 > **Status:** work in progress. The application runs on a local Kubernetes cluster and, for a day at a
 > time, on AKS, delivered by GitOps from this repository, behind default-deny network policies, with SLO
-> alerts that reach a phone and canary releases that stop a bad version on their own. A database failover
-> game day and a timed rebuild come next (see [Roadmap](#roadmap)). Only what is listed under
-> [What works today](#what-works-today) has been built and run.
+> alerts that reach a phone, canary releases that stop a bad version on their own, and a database that
+> fails over in about 20 seconds. A timed rebuild comes next (see [Roadmap](#roadmap)). Only what is
+> listed under [What works today](#what-works-today) has been built and run.
 
 ## Why this project
 
@@ -62,6 +62,21 @@ while it ran, about 0.04% of the 30-day error budget (lab drill, synthetic traff
 Timeline, numbers and what went badly: [postmortem](docs/postmortems/2026-12-01-bad-release-drill.md).
 What to do after an abort: [runbook](docs/runbooks/rollout-abort.md).
 
+## The database fails over
+
+In a game day the PostgreSQL primary was stopped under load. When it crashed, CloudNativePG promoted the
+replica in about 20 seconds and a reception screen polling five times a second saw 18 seconds of failed
+requests. When the primary pod was deleted instead, the outage lasted 170 seconds: the old primary
+waited the default three minutes for its clients before the replica could take over. A 15-second limit
+brought that case down to 8 seconds (lab drill, synthetic traffic):
+
+![The primary crashes and the replica takes over](docs/demo/db-failover-crash.gif)
+
+The replica is not a backup: it applies a `DROP TABLE` as quickly as the primary does. A `pg_dump` kept
+outside the cluster, restored into a new CloudNativePG Cluster next to the live one, brought a dropped
+table back in 27 seconds. Report: [game day](docs/postmortems/2026-12-01-db-failover-game-day.md).
+Steps, RTO and RPO: [runbook](docs/runbooks/db-failover.md).
+
 ## Architecture
 
 ![System context](docs/architecture-context.png)
@@ -113,7 +128,7 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 | `infra/` | k3d cluster config, Terraform modules and Azure Pipelines definitions |
 | `.github/` | GitHub Actions workflows and Dependabot |
 | `scripts/` | Smoke test |
-| `docs/` | Contracts, architecture diagrams, decision records, runbooks ([triage](docs/runbooks/k8s-triage.md), [rollout abort](docs/runbooks/rollout-abort.md)), [postmortems](docs/postmortems/) |
+| `docs/` | Contracts, architecture diagrams, decision records, runbooks ([triage](docs/runbooks/k8s-triage.md), [rollout abort](docs/runbooks/rollout-abort.md), [database failover](docs/runbooks/db-failover.md)), [postmortems and game days](docs/postmortems/) |
 
 ## Decisions
 
@@ -135,12 +150,11 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 ## Roadmap
 
 Done: network policy, observability with SLO alerting, Telegram paging and an outside heartbeat, api
-autoscaling, canary releases with automated analysis and a recorded bad-release drill, and the platform
-on AKS.
+autoscaling, canary releases with automated analysis and a recorded bad-release drill, a database
+failover and restore game day, and the platform on AKS.
 
 | Next | Goal |
 | --- | --- |
-| Database failover game day | Kill the PostgreSQL primary under load and measure what check-in sees while CloudNativePG promotes the replica; restore a backup into a new cluster |
 | Timed rebuild | From the persistent layer alone to a working platform on AKS, timed |
 
 ## Conventions
@@ -153,7 +167,7 @@ Commit messages follow [Conventional Commits](https://www.conventionalcommits.or
 - **Third-party images are not signature-checked.** Kyverno verifies only `ghcr.io/elxeoo/*`; the images of Argo CD, CloudNativePG and Kyverno itself are trusted through their pinned chart versions. Next step: verify their publishers' cosign signatures where they provide them.
 - **Canary weights are shares of pods, not of requests.** Without a traffic router, Traefik spreads requests over stable and canary pods alike, so "20%" is only as precise as the pod count allows: with the one api pod the idle lab runs, the first step is one canary next to one stable pod, about half of the requests ([ADR-0009](docs/adr/0009-api-as-rollout.md)). Next step: weighted routing through the Gateway API `HTTPRoute`, which Argo Rollouts drives through its Gateway API plugin.
 - **Cluster secrets are created by hand.** The Telegram token and the heartbeat URL are Kubernetes Secrets made with `make telegram-secret` and `make heartbeat-secret`, not read from Key Vault. Next step: External Secrets Operator with Workload Identity; its identity, role and federated credential already exist ([ADR-0010](docs/adr/0010-key-vault-access.md)).
-- **Data on AKS lasts one day.** The AKS cluster, its database included, is destroyed every night and rebuilt empty ([ADR-0011](docs/adr/0011-aks-daily-layer.md)). Next step: CloudNativePG backups to Blob Storage, restored into the new cluster.
+- **Database backups are taken by hand.** A `pg_dump` stored outside the cluster is restorable ([runbook](docs/runbooks/db-failover.md)), but nothing takes it on a schedule, so nothing bounds how much data a loss can take; on AKS the database is also destroyed every night with the cluster ([ADR-0011](docs/adr/0011-aks-daily-layer.md)). Next step: scheduled backups and WAL archiving to Blob Storage with CloudNativePG's Barman Cloud plugin, restored into each new cluster.
 - **Browsers can keep the previous screen after a release.** The web image sets no cache headers, so a browser may reuse old JavaScript until a hard refresh. Next step: cache headers in `web/nginx.conf` that make the browser revalidate.
 
 ## License
