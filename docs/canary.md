@@ -172,8 +172,8 @@ The same query split by hash, at 09:17:23, separates the versions:
 
 ### Bad version: the fault switch (PR #114, #115)
 
-A one-off check that the analysis stops a bad canary; the full drill with dashboards and a recording is
-separate. #114 set `FAULT_ERROR_RATE` to `0.25` in the pod template (same image), with `k6 --vus 2` and
+A one-off check that the analysis stops a bad canary; the recorded drill of 1 December is in its
+[postmortem](postmortems/2026-12-01-bad-release-drill.md). #114 set `FAULT_ERROR_RATE` to `0.25` in the pod template (same image), with `k6 --vus 2` and
 the `curl` loop running and the HPA at 5:
 
 | Time (UTC) | Event |

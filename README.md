@@ -4,11 +4,11 @@ A hotel front-desk application and the platform that runs it: signed container i
 GitOps delivery, SLO-based canary releases, and Azure infrastructure provisioned with Terraform and
 Azure Pipelines.
 
-> **Status:** work in progress. The application runs on a local Kubernetes cluster, delivered by GitOps
-> from this repository, behind default-deny network policies, with SLO alerts that reach a phone and canary
-> releases judged by Prometheus. A bad-release demo, a database failover game day and AKS come next (see
-> [Roadmap](#roadmap)). Only what is listed under [What works today](#what-works-today) has been built
-> and run.
+> **Status:** work in progress. The application runs on a local Kubernetes cluster and, for a day at a
+> time, on AKS, delivered by GitOps from this repository, behind default-deny network policies, with SLO
+> alerts that reach a phone and canary releases that stop a bad version on their own. A database failover
+> game day and a timed rebuild come next (see [Roadmap](#roadmap)). Only what is listed under
+> [What works today](#what-works-today) has been built and run.
 
 ## Why this project
 
@@ -32,7 +32,7 @@ application often, without putting check-in at risk?
 | Traffic | Traefik implements Gateway API; one HTTPRoute serves `frontdesk.localhost` |
 | Network | The `frontdesk` namespace denies all ingress and egress by default; NetworkPolicies open only DNS, Traefik to the web and api, Prometheus to the api, the app to PostgreSQL, and the CloudNativePG operator and replication paths |
 | Observability | kube-prometheus-stack from Argo CD; Prometheus scrapes the api's OpenTelemetry metrics; SLIs, objectives and error budget in [docs/slo.md](docs/slo.md); RED and SLO dashboards loaded into Grafana from Git ([dashboards](docs/slo.md#dashboards)); a Blackbox probe through Traefik catches outages the api cannot see ([edge probe](docs/alerting.md#edge-probe)); paging alerts go to Telegram, and Alertmanager's Watchdog pings an outside heartbeat every minute so a silent alert pipeline is noticed too ([alerting](docs/alerting.md)) |
-| Azure | Terraform state in Azure Storage with Entra ID access and a subscription budget alert; Azure Pipelines applies the network module through Workload Identity Federation, with an approval before apply |
+| Azure | Terraform in three layers, applied by Azure Pipelines through Workload Identity Federation with an approval before apply: a bootstrap (state, budget alert, pipeline identity), a persistent layer (network, Key Vault and Storage reachable only through private endpoints, managed identities) and a daily AKS layer (Free tier, Azure CNI Overlay with Cilium, Entra ID with Azure RBAC and no local accounts) that a scheduled pipeline destroys every night ([ADR-0011](docs/adr/0011-aks-daily-layer.md)). The same app of apps runs the platform on AKS; the nightly audit writes its report to Blob Storage through Workload Identity ([ADR-0012](docs/adr/0012-argo-bootstrap.md)) |
 
 ## How a change reaches the cluster
 
@@ -49,6 +49,18 @@ An image built and pushed from a laptop never gets that signature, so the cluste
 ![An unsigned image is rejected at admission](docs/demo/unsigned-image-denied.gif)
 
 The reasons for each step are in [ADR-0007](docs/adr/0007-promotion-by-digest.md).
+
+## A bad release stops itself
+
+A release that made a quarter of the api's requests fail was merged on purpose, under load. Argo Rollouts
+started it on one pod of five; Prometheus measured that pod's error ratio at 25%, and the Rollout
+aborted 91 seconds after the pod was ready, with no one acting. Across all pods 3.7% of requests failed
+while it ran, about 0.04% of the 30-day error budget (lab drill, synthetic traffic):
+
+![The canary analysis fails and the Rollout aborts](docs/demo/canary-abort.gif)
+
+Timeline, numbers and what went badly: [postmortem](docs/postmortems/2026-12-01-bad-release-drill.md).
+What to do after an abort: [runbook](docs/runbooks/rollout-abort.md).
 
 ## Architecture
 
@@ -101,7 +113,7 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 | `infra/` | k3d cluster config, Terraform modules and Azure Pipelines definitions |
 | `.github/` | GitHub Actions workflows and Dependabot |
 | `scripts/` | Smoke test |
-| `docs/` | Contracts, architecture diagrams, decision records, [runbooks](docs/runbooks/k8s-triage.md) |
+| `docs/` | Contracts, architecture diagrams, decision records, runbooks ([triage](docs/runbooks/k8s-triage.md), [rollout abort](docs/runbooks/rollout-abort.md)), [postmortems](docs/postmortems/) |
 
 ## Decisions
 
@@ -123,13 +135,13 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 ## Roadmap
 
 Done: network policy, observability with SLO alerting, Telegram paging and an outside heartbeat, api
-autoscaling, and canary releases with automated analysis.
+autoscaling, canary releases with automated analysis and a recorded bad-release drill, and the platform
+on AKS.
 
 | Next | Goal |
 | --- | --- |
-| Bad-release demo | A release that breaks the SLO is stopped and rolled back by the canary analysis, recorded end to end |
-| Database failover game day | Kill the PostgreSQL primary under load and measure what check-in sees while CloudNativePG promotes the replica |
-| Azure | The same platform on AKS, provisioned with Terraform and Azure Pipelines |
+| Database failover game day | Kill the PostgreSQL primary under load and measure what check-in sees while CloudNativePG promotes the replica; restore a backup into a new cluster |
+| Timed rebuild | From the persistent layer alone to a working platform on AKS, timed |
 
 ## Conventions
 
