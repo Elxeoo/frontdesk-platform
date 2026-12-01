@@ -11,9 +11,10 @@ spec:
     - Egress
   egress:
     # Policies see the node address after the kubernetes Service is translated, not 10.43.0.1:443.
-    # This is the k3d server node and can change if the cluster is recreated.
+    # The whole k3d Docker network, not the server node alone: Docker hands out the node addresses in start
+    # order, so a restart of Docker can move the server from .2 to .3.
     - to:
         - ipBlock:
-            cidr: 172.21.0.2/32
+            cidr: 172.21.0.0/16
       ports:
         - port: 6443
