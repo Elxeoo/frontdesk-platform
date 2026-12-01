@@ -59,7 +59,7 @@ spec:
                   key: uri
             # Here and not in api-config: a changed ConfigMap does not restart the pods, a changed pod template does.
             - name: FAULT_ERROR_RATE
-              value: "0.25"
+              value: "0"
             - name: FAULT_LATENCY_MS
               value: "0"
           livenessProbe:
