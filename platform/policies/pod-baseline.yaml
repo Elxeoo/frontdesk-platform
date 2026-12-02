@@ -6,6 +6,7 @@ metadata:
   namespace: frontdesk
 spec:
   validationActions: [Deny]
+  failurePolicy: Fail
   matchConstraints:
     resourceRules:
       - apiGroups: [""]
