@@ -5,6 +5,7 @@ metadata:
   name: require-signed-images
 spec:
   validationActions: [Deny]
+  failurePolicy: Fail
   matchConstraints:
     resourceRules:
       - apiGroups: [""]
