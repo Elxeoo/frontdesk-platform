@@ -4,11 +4,15 @@ A hotel front-desk application and the platform that runs it: signed container i
 GitOps delivery, SLO-based canary releases, and Azure infrastructure provisioned with Terraform and
 Azure Pipelines.
 
-> **Status:** work in progress. The application runs on a local Kubernetes cluster and, for a day at a
-> time, on AKS, delivered by GitOps from this repository, behind default-deny network policies, with SLO
+> **Status:** 1.0.0, a lab project. The application runs on a local Kubernetes cluster and, for a day at
+> a time, on AKS, delivered by GitOps from this repository, behind default-deny network policies, with SLO
 > alerts that reach a phone, canary releases that stop a bad version on their own, and a database that
-> fails over in about 20 seconds. Only what is listed under [What works today](#what-works-today) has
-> been built and run.
+> fails over in about 20 seconds. Everything listed under [What works today](#what-works-today) has been
+> built and run; what is not is under [Known limitations](#known-limitations). All numbers come from lab
+> drills with synthetic traffic.
+>
+> **Demo video** (3 minutes, captions, no sound):
+> [frontdesk-demo.mp4](https://github.com/Elxeoo/frontdesk-platform/releases/download/v1.0.0/frontdesk-demo.mp4)
 
 ## Why this project
 
@@ -24,12 +28,12 @@ application often, without putting check-in at risk?
 | Area | What is in place |
 | --- | --- |
 | Application | Reception screen, reservation API, nightly audit CronJob (02:00 Europe/Istanbul), PostgreSQL with two instances managed by CloudNativePG; the api scales on CPU with an HPA ([load test](docs/load-test.md)) |
-| Pull requests | Lint, tests against PostgreSQL, and a smoke test of the platform contract on the built images; `main` accepts changes only through a PR with these checks green |
+| Pull requests | Lint, a render of every Kustomize directory Argo CD reads, tests against PostgreSQL, and a smoke test of the platform contract on the built images; `main` accepts changes only through a PR with these checks green |
 | Images | Multi-stage, non-root images; Trivy blocks fixable CRITICAL and HIGH findings; keyless cosign signatures on the digest; pushed to GHCR |
 | Supply chain | Third-party actions pinned to commit SHAs; Dependabot for pip, Docker and GitHub Actions |
 | Admission | Kyverno admits our images only when the release workflow on `main` signed them; in the `frontdesk` namespace it also rejects images tagged `latest` and containers without CPU and memory limits, and the namespace enforces the restricted Pod Security Standard |
 | Delivery | Argo CD follows `platform/argocd/` (app of apps, including Argo CD itself); sync waves start the database, then migrations, then the api and the screen; a bot PR promotes each new image digest; Argo Rollouts releases a new api version to part of the pods first (20%, then 50%, then all) ([ADR-0009](docs/adr/0009-api-as-rollout.md)) while Prometheus checks the canary pods' error ratio and p95 against the SLO thresholds and aborts on a failure ([canary releases](docs/canary.md)) |
-| Traffic | Traefik implements Gateway API; one HTTPRoute serves `frontdesk.localhost` |
+| Traffic | Traefik implements Gateway API; one HTTPRoute serves `frontdesk.localhost` on k3d and Traefik's public IP on AKS, where an NSG rule lets in only the operator's IP |
 | Network | The `frontdesk` namespace denies all ingress and egress by default; NetworkPolicies open only DNS, Traefik to the web and api, Prometheus to the api, the app to PostgreSQL, and the CloudNativePG operator and replication paths |
 | Observability | kube-prometheus-stack from Argo CD; Prometheus scrapes the api's OpenTelemetry metrics; SLIs, objectives and error budget in [docs/slo.md](docs/slo.md); RED and SLO dashboards loaded into Grafana from Git ([dashboards](docs/slo.md#dashboards)); a Blackbox probe through Traefik catches outages the api cannot see ([edge probe](docs/alerting.md#edge-probe)); paging alerts go to Telegram, and Alertmanager's Watchdog pings an outside heartbeat every minute so a silent alert pipeline is noticed too ([alerting](docs/alerting.md)) |
 | Azure | Terraform in three layers, applied by Azure Pipelines through Workload Identity Federation with an approval before apply: a bootstrap (state, budget alert, pipeline identity), a persistent layer (network, Key Vault and Storage reachable only through private endpoints, managed identities) and a daily AKS layer (Free tier, Azure CNI Overlay with Cilium, Entra ID with Azure RBAC and no local accounts) that a scheduled pipeline destroys every night ([ADR-0011](docs/adr/0011-aks-daily-layer.md)). The same app of apps runs the platform on AKS; the nightly audit writes its report to Blob Storage through Workload Identity ([ADR-0012](docs/adr/0012-argo-bootstrap.md)). From the persistent layer alone to the platform working on AKS took 20 minutes 20 seconds ([rebuild](docs/rebuild.md)); [cost so far](docs/cost.md); [AWS mapping](docs/aws-mapping.md) |
@@ -79,12 +83,73 @@ Steps, RTO and RPO: [runbook](docs/runbooks/db-failover.md).
 
 ## Architecture
 
-![System context](docs/architecture-context.png)
+The same Git repository drives both clusters: k3d on a laptop, and AKS for a day at a time.
 
-![Containers](docs/architecture-containers.png)
+```mermaid
+flowchart TB
+  rec([Receptionist])
+  subgraph cluster["Kubernetes: k3d locally, AKS on Azure"]
+    gw["Traefik<br/>Gateway API"]
+    subgraph ns["frontdesk namespace: default-deny, restricted pods"]
+      web["web<br/>nginx, reception screen"]
+      api["api<br/>FastAPI, Argo Rollout"]
+      db[("PostgreSQL<br/>CloudNativePG, 2 instances")]
+      audit["night-audit<br/>CronJob, 02:00"]
+    end
+    argo["Argo CD<br/>app of apps"]
+    kyv["Kyverno<br/>signatures, pod baseline"]
+    ro["Argo Rollouts<br/>canary analysis"]
+    mon["Prometheus, Alertmanager,<br/>Grafana, Blackbox"]
+  end
+  gh[("GitHub<br/>repository, GHCR")]
+  sig["Sigstore"]
+  tg["Telegram"]
+  hc["healthchecks.io"]
+  blob[("Azure Blob Storage")]
 
-The diagrams show the target architecture; parts drawn with dashed lines are not built yet. Source:
-[docs/architecture.drawio](docs/architecture.drawio).
+  rec -->|HTTP| gw
+  gw -->|/| web
+  gw -->|/api| api
+  api -->|SQL| db
+  audit -->|SQL| db
+  audit -.->|report, on AKS through Workload Identity| blob
+  argo -->|pulls desired state| gh
+  argo -->|deploys| ns
+  kyv -->|verifies image signatures| sig
+  ro -->|asks for the canary's error ratio and p95| mon
+  mon -->|scrapes| api
+  mon -->|paging alerts| tg
+  mon -->|Watchdog ping every minute| hc
+```
+
+On Azure, Terraform is split into layers that live for different lengths of time:
+
+```mermaid
+flowchart LR
+  ado["Azure Pipelines<br/>Workload Identity Federation,<br/>approval before apply"]
+  subgraph boot["bootstrap: applied once"]
+    state[("Terraform state")]
+    budget["Budget alert"]
+    pid["Pipeline identity"]
+  end
+  subgraph pers["persistent layer"]
+    vnet["VNet and NSGs"]
+    kv["Key Vault"]
+    st["Storage"]
+    pe["Private endpoints<br/>and private DNS"]
+    mi["Managed identities"]
+  end
+  subgraph daily["daily layer: destroyed every night"]
+    aks["AKS<br/>Free tier, CNI Overlay + Cilium,<br/>Entra ID + Azure RBAC"]
+    fc["Federated credentials"]
+  end
+  ado --> pers
+  ado --> daily
+  pe --- kv
+  pe --- st
+  aks --> vnet
+  fc --- mi
+```
 
 ## Run it locally
 
@@ -147,15 +212,14 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 | [0011](docs/adr/0011-aks-daily-layer.md) | AKS as a daily Terraform layer with a nightly teardown |
 | [0012](docs/adr/0012-argo-bootstrap.md) | Argo CD bootstrap on AKS with `make aks-up`, AKS differences as overlays |
 
-## Roadmap
+## Next steps
 
-Done: network policy, observability with SLO alerting, Telegram paging and an outside heartbeat, api
-autoscaling, canary releases with automated analysis and a recorded bad-release drill, a database
-failover and restore game day, and the platform on AKS with a timed rebuild.
+Besides the [known limitations](#known-limitations), the drills left open actions:
 
-| Next | Goal |
-| --- | --- |
-| Release 1.0.0 | A short demo video, the final README and a tagged release |
+- Page sooner when Traefik answers `503` for every request: a 170-second outage in the failover game day
+  paged nobody ([game day](docs/postmortems/2026-12-01-db-failover-game-day.md#actions)).
+- Notify on a Rollout abort, and decide how many sync retries Argo CD should make before a fix in Git
+  can reach the cluster ([postmortem](docs/postmortems/2026-12-01-bad-release-drill.md#actions)).
 
 ## Conventions
 
