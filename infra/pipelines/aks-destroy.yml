@@ -40,6 +40,14 @@ jobs:
             set -euo pipefail
             export TF_VAR_subscription_id="$(az account show --query id -o tsv)"
             terraform -chdir=$(rootDir) init -input=false
+
+            # With no cluster in the state there is nothing to do, and the plan would fail anyway
+            # when the persistent layer it reads through data sources is gone.
+            if [ -z "$(terraform -chdir=$(rootDir) state list | grep -v '^data\.' || true)" ]; then
+              echo "The AKS layer has no resources; nothing to destroy."
+              exit 0
+            fi
+
             terraform -chdir=$(rootDir) plan -destroy -input=false -out=destroy.tfplan
 
             # Refuse to run if the plan would delete a resource type the AKS layer does
