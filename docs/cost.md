@@ -29,6 +29,10 @@ The persistent layer does not stop. Its cost is almost entirely the two private 
 per day, $15 per month, more than the AKS layer costs in a typical working day. The subscription budget
 alert is set at $50 per month.
 
-Next decision: when the project stops being demonstrated, delete the persistent layer through the
-pipeline, or remove only the private endpoints and their DNS zones, which carry almost all of its
-standing cost.
+## Since 2 December 2026
+
+After the 1.0.0 release the persistent layer was destroyed (22 resources, with Terraform from its own
+state). Only the bootstrap remains: the Terraform state storage account, the pipeline identity and the
+budget alert, which cost cents per month. To show the platform on Azure again, apply the persistent
+layer first, then the AKS layer ([rebuild](rebuild.md)); the Telegram token has to be written into the new
+Key Vault again.

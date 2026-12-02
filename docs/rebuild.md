@@ -31,6 +31,9 @@ application itself last, after the database and its migration through the sync w
 3. Wait for `kubectl get applications -n argocd` to show every Application `Synced` and `Healthy`.
 4. `kubectl get svc -n traefik` for the public IP; the NSG lets port 80 in from the operator's IP only.
 
+Since 2 December 2026 the persistent layer is destroyed as well ([cost](cost.md)): apply it first with
+`layer: persistent`. Its time is not part of the measurement above.
+
 Before a run from a new network: the operator's IP is a pipeline variable (`keyVaultAllowedIp`) used by
 the Key Vault rule, the AKS API server's authorized ranges and the NSG. Update it and apply the persistent
 layer first; that apply is not part of the time above.
