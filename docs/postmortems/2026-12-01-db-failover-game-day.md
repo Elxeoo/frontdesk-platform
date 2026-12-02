@@ -112,7 +112,7 @@ protect against a lost pod or node, not against lost data.
 | `smartShutdownTimeout: 15` | Done, #140 |
 | [Database failover and restore runbook](../runbooks/db-failover.md) with RTO and RPO | Done |
 | Scheduled backups and WAL archiving to Blob Storage, so the RPO is bounded | Open |
-| Decide whether the edge probe should page sooner than 3 minutes, now that a failover takes about 20 s | Open |
+| Decide whether the edge probe should page sooner than 3 minutes, now that a failover takes about 20 s | Done, 2 December: probe every 15 s, pages after 1 minute ([alerting](../alerting.md#edge-probe)) |
 | Use `kubectl cnpg promote` before draining the primary's node, so planned maintenance does not wait for a shutdown | In the runbook |
 
 ## Side events the same morning

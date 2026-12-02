@@ -22,7 +22,8 @@ was checked in the configuration the operator generates: the `telegram` receiver
 | `KubeJobFailed` | Chart, group `kubernetes-apps` | A Job has been `Failed` for 15 minutes | A failed `migrate` Job stops the release; a failed `night-audit` Job leaves the business day open |
 | `NightAuditNotSucceeded` | [`night-audit-rule.yaml`](../platform/monitoring/config/night-audit-rule.yaml) | No successful night audit for 26 hours, for 15 minutes | The business day was not closed. Also catches a run that never starts, which `KubeJobFailed` cannot see |
 | `ApiErrorBudgetBurn` | [`slo-rules.yaml`](../platform/monitoring/config/slo-rules.yaml) | More than 7.2% of api requests answered `5xx` over both the last hour and the last 5 minutes | Burn rate 14.4: 2% of the 30-day error budget is gone and the errors are still happening ([SLO](slo.md#page-alert-fast-burn)) |
-| `FrontDeskEdgeProbeFailing` | [`edge-probe.yaml`](../platform/monitoring/config/edge-probe.yaml) | `GET /api/rooms` through Traefik, once a minute, has not returned `200` with a room list for 3 minutes | Guests cannot reach the api, and `ApiErrorBudgetBurn` may stay quiet ([below](#edge-probe)) |
+| `FrontDeskEdgeProbeFailing` | [`edge-probe.yaml`](../platform/monitoring/config/edge-probe.yaml) | `GET /api/rooms` through Traefik, every 15 seconds, has not returned `200` with a room list for 1 minute | Guests cannot reach the api, and `ApiErrorBudgetBurn` may stay quiet ([below](#edge-probe)) |
+| `RolloutAborted` | [`rollout-rule.yaml`](../platform/monitoring/config/rollout-rule.yaml) | Argo Rollouts reports a Rollout in phase `Abort` (metric `rollout_info`) | Nothing is down, but Git still describes a version the canary analysis rejected; the fix is a revert ([runbook](runbooks/rollout-abort.md)) |
 
 The night audit runs daily at 02:00 Europe/Istanbul. 26 hours is one day plus two hours for a late
 run and its retries. The rule reads `kube_cronjob_status_last_successful_time` from kube-state-metrics
@@ -37,10 +38,15 @@ happens if Traefik itself is down.
 
 The Blackbox exporter ([`blackbox-exporter.yaml`](../platform/argocd/apps/blackbox-exporter.yaml),
 values in [`blackbox-values.yaml`](../platform/monitoring/blackbox-values.yaml)) asks for
-`http://traefik.traefik.svc.cluster.local/api/rooms` with `Host: frontdesk.localhost` once a
-minute, the way a browser would. The check passes only on `200` with `"items"` in the body, so a page
+`http://traefik.traefik.svc.cluster.local/api/rooms` with `Host: frontdesk.localhost` every
+15 seconds, the way a browser would. The check passes only on `200` with `"items"` in the body, so a page
 from the web container does not count as the api answering. Prometheus stores the result as
-`probe_success{job="frontdesk-edge"}`; `FrontDeskEdgeProbeFailing` fires after 3 minutes of `0`.
+`probe_success{job="frontdesk-edge"}`; `FrontDeskEdgeProbeFailing` fires after 1 minute of `0`: longer than a
+database failover (about 20 s), so a failover does not page. It was 3 minutes until the failover game
+day, where an outage of 170 s paged nobody.
+
+Lab check, 2 December 2026: with the api scaled to 0, the alert was `pending` after 20 s and `firing`
+within 81 s. `RolloutAborted` fired within 46 s of a canary abort and resolved after the revert.
 
 No NetworkPolicy is needed today: the `monitoring` and `traefik` namespaces have none, and the
 `frontdesk` policies already let Traefik reach the api. If `monitoring` gets a default deny, the

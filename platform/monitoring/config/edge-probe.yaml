@@ -11,7 +11,8 @@ metadata:
     release: kube-prometheus-stack
 spec:
   jobName: frontdesk-edge
-  interval: 60s
+  # Often enough that the alert below needs several failed probes in a row, not one stale sample.
+  interval: 15s
   module: http_frontdesk_api
   prober:
     url: prometheus-blackbox-exporter.monitoring.svc:9115
@@ -32,13 +33,14 @@ spec:
     - name: frontdesk-edge
       rules:
         - alert: FrontDeskEdgeProbeFailing
-          # A single failed probe does not page; three minutes of them do.
+          # Longer than a database failover (about 20 s), so a failover does not page; a minute without
+          # check-in does.
           expr: probe_success{job="frontdesk-edge"} == 0
-          for: 3m
+          for: 1m
           labels:
             severity: critical
           annotations:
-            summary: GET /api/rooms through Traefik has failed for 3 minutes.
+            summary: GET /api/rooms through Traefik has failed for 1 minute.
             description: >-
               Guests cannot reach the api. The burn-rate alert can stay quiet here, because requests that
               Traefik rejects never reach the api. Check that the api pods are Ready, the database
