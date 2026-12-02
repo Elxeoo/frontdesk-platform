@@ -22,7 +22,17 @@ jobs:
       - run: pip install --require-hashes -r requirements-dev.txt
       - run: ruff check .
       - run: ruff format --check .
-      
+      # Argo CD renders these directories after merge; a broken one would fail there, on the cluster.
+      - name: Render the Kustomize directories
+        working-directory: .
+        run: |
+          kubectl version --client
+          for d in deploy/overlays/local deploy/overlays/aks platform/argocd/apps platform/argocd/aks \
+                   platform/monitoring/config platform/monitoring/aks; do
+            echo "$d"
+            kubectl kustomize "$d" > /dev/null
+          done
+
   test:
     runs-on: ubuntu-24.04
     defaults:

@@ -10,6 +10,7 @@ on:
       - "**.md"
       - "infra/**"               # Terraform and pipelines; they change no image
       - "platform/**"            # cluster add-ons applied by Argo CD; they change no image
+      - ".github/workflows/pr.yml"   # pull request checks; they change no image
 
 permissions:
   contents: read
