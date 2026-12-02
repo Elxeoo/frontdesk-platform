@@ -4,10 +4,10 @@ updates:
   - package-ecosystem: "pip"
     directory: "/app"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     groups:
       # httpx2/httpcore2 and pydantic/pydantic-core pin each other exactly, so single-package
-      # bumps never resolve; one PR a week also means one release and one canary
+      # bumps never resolve; one PR a month also means one release and one canary
       app-python:
         patterns: ["*"]
     commit-message:
@@ -19,7 +19,7 @@ updates:
       - "/app"
       - "/web"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-minor"]
@@ -35,7 +35,7 @@ updates:
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
-      interval: "weekly"
+      interval: "monthly"
     groups:
       actions:
         patterns: ["*"]

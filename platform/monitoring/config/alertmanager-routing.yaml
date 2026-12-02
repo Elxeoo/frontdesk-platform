@@ -22,7 +22,7 @@ spec:
         matchers:
           - name: alertname
             matchType: "=~"
-            value: "KubePodCrashLooping|KubeJobFailed|NightAuditNotSucceeded|ApiErrorBudgetBurn|FrontDeskEdgeProbeFailing"
+            value: "KubePodCrashLooping|KubeJobFailed|NightAuditNotSucceeded|ApiErrorBudgetBurn|FrontDeskEdgeProbeFailing|RolloutAborted"
   inhibitRules:
     # A Telegram failure cannot be reported over Telegram. Holding back Watchdog stops the pings,
     # and the outside service raises the alarm over its own channel.

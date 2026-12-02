@@ -105,4 +105,4 @@ first check of the analysis on 29 November (about 11 minutes, [canary releases](
 | [Rollout abort runbook](../runbooks/rollout-abort.md), including terminating the stuck sync | Done |
 | Measure the revert path again with the runbook's terminate step, on a network that reaches GitHub | Done, 2 December: with the stuck sync terminated and GitHub reachable again, a refresh applied the revert in 26 s and the Rollout became Healthy without a new canary |
 | Decide whether the `frontdesk` Application needs five sync retries: fewer retries shorten the wait after an abort, but also give up sooner on short outages of the database or the registry | Open |
-| Send a Telegram notification when a Rollout aborts; today only the Rollout status shows it | Open |
+| Send a Telegram notification when a Rollout aborts; today only the Rollout status shows it | Done, 2 December: `RolloutAborted` ([alerting](../alerting.md)) |

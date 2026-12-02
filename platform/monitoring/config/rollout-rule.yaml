@@ -1,0 +1,22 @@
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: rollouts
+  namespace: monitoring
+  labels:
+    release: kube-prometheus-stack
+spec:
+  groups:
+    - name: rollouts
+      rules:
+        - alert: RolloutAborted
+          # Argo Rollouts reports an aborted Rollout with phase "Abort" until Git describes the stable
+          # version again or a new one arrives.
+          expr: max by (namespace, name) (rollout_info{phase="Abort"}) == 1
+          labels:
+            severity: warning
+          annotations:
+            summary: "Rollout {{ $labels.namespace }}/{{ $labels.name }} was aborted by its canary analysis."
+            description: >-
+              The stable version still serves every request; nothing is down. Git still describes the
+              rejected version, so revert it there and follow docs/runbooks/rollout-abort.md.

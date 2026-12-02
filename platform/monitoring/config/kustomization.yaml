@@ -6,6 +6,7 @@ resources:
   - night-audit-rule.yaml
   - slo-rules.yaml
   - edge-probe.yaml
+  - rollout-rule.yaml
   - alertmanager-routing.yaml
 # The Grafana sidecar loads every ConfigMap with this label, in any namespace.
 configMapGenerator:

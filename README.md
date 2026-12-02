@@ -214,12 +214,9 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 
 ## Next steps
 
-Besides the [known limitations](#known-limitations), the drills left open actions:
-
-- Page sooner when Traefik answers `503` for every request: a 170-second outage in the failover game day
-  paged nobody ([game day](docs/postmortems/2026-12-01-db-failover-game-day.md#actions)).
-- Notify on a Rollout abort, and decide how many sync retries Argo CD should make before a fix in Git
-  can reach the cluster ([postmortem](docs/postmortems/2026-12-01-bad-release-drill.md#actions)).
+Besides the [known limitations](#known-limitations), one action from the drills is open: decide how
+many sync retries Argo CD should make before a fix in Git can reach the cluster after an abort
+([postmortem](docs/postmortems/2026-12-01-bad-release-drill.md#actions)).
 
 ## Conventions
 
