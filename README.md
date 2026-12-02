@@ -7,8 +7,8 @@ Azure Pipelines.
 > **Status:** work in progress. The application runs on a local Kubernetes cluster and, for a day at a
 > time, on AKS, delivered by GitOps from this repository, behind default-deny network policies, with SLO
 > alerts that reach a phone, canary releases that stop a bad version on their own, and a database that
-> fails over in about 20 seconds. A timed rebuild comes next (see [Roadmap](#roadmap)). Only what is
-> listed under [What works today](#what-works-today) has been built and run.
+> fails over in about 20 seconds. Only what is listed under [What works today](#what-works-today) has
+> been built and run.
 
 ## Why this project
 
@@ -32,7 +32,7 @@ application often, without putting check-in at risk?
 | Traffic | Traefik implements Gateway API; one HTTPRoute serves `frontdesk.localhost` |
 | Network | The `frontdesk` namespace denies all ingress and egress by default; NetworkPolicies open only DNS, Traefik to the web and api, Prometheus to the api, the app to PostgreSQL, and the CloudNativePG operator and replication paths |
 | Observability | kube-prometheus-stack from Argo CD; Prometheus scrapes the api's OpenTelemetry metrics; SLIs, objectives and error budget in [docs/slo.md](docs/slo.md); RED and SLO dashboards loaded into Grafana from Git ([dashboards](docs/slo.md#dashboards)); a Blackbox probe through Traefik catches outages the api cannot see ([edge probe](docs/alerting.md#edge-probe)); paging alerts go to Telegram, and Alertmanager's Watchdog pings an outside heartbeat every minute so a silent alert pipeline is noticed too ([alerting](docs/alerting.md)) |
-| Azure | Terraform in three layers, applied by Azure Pipelines through Workload Identity Federation with an approval before apply: a bootstrap (state, budget alert, pipeline identity), a persistent layer (network, Key Vault and Storage reachable only through private endpoints, managed identities) and a daily AKS layer (Free tier, Azure CNI Overlay with Cilium, Entra ID with Azure RBAC and no local accounts) that a scheduled pipeline destroys every night ([ADR-0011](docs/adr/0011-aks-daily-layer.md)). The same app of apps runs the platform on AKS; the nightly audit writes its report to Blob Storage through Workload Identity ([ADR-0012](docs/adr/0012-argo-bootstrap.md)) |
+| Azure | Terraform in three layers, applied by Azure Pipelines through Workload Identity Federation with an approval before apply: a bootstrap (state, budget alert, pipeline identity), a persistent layer (network, Key Vault and Storage reachable only through private endpoints, managed identities) and a daily AKS layer (Free tier, Azure CNI Overlay with Cilium, Entra ID with Azure RBAC and no local accounts) that a scheduled pipeline destroys every night ([ADR-0011](docs/adr/0011-aks-daily-layer.md)). The same app of apps runs the platform on AKS; the nightly audit writes its report to Blob Storage through Workload Identity ([ADR-0012](docs/adr/0012-argo-bootstrap.md)). From the persistent layer alone to the platform working on AKS took 20 minutes 20 seconds ([rebuild](docs/rebuild.md)); [cost so far](docs/cost.md); [AWS mapping](docs/aws-mapping.md) |
 
 ## How a change reaches the cluster
 
@@ -151,11 +151,11 @@ Load test: `k6 run load/checkin-wave.js` sends a 16-minute check-in wave through
 
 Done: network policy, observability with SLO alerting, Telegram paging and an outside heartbeat, api
 autoscaling, canary releases with automated analysis and a recorded bad-release drill, a database
-failover and restore game day, and the platform on AKS.
+failover and restore game day, and the platform on AKS with a timed rebuild.
 
 | Next | Goal |
 | --- | --- |
-| Timed rebuild | From the persistent layer alone to a working platform on AKS, timed |
+| Release 1.0.0 | A short demo video, the final README and a tagged release |
 
 ## Conventions
 
