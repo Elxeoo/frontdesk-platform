@@ -86,7 +86,7 @@ Steps, RTO and RPO: [runbook](docs/runbooks/db-failover.md).
 The same Git repository drives both clusters: k3d on a laptop, and AKS for a day at a time.
 
 ```mermaid
-flowchart LR
+flowchart TB
   rec([Receptionist])
   subgraph cluster["Kubernetes: k3d locally, AKS on Azure"]
     gw["Traefik<br/>Gateway API"]
