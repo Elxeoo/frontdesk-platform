@@ -8,7 +8,7 @@
 Kyverno runs as an admission webhook. It checks image signatures (`require-signed-images`) and, in the
 `frontdesk` namespace, the pod baseline (`pod-baseline`). When Kyverno is down, or when GHCR or Sigstore
 cannot be reached during signature verification, the API server has to choose between admitting the pod
-anyway (`Ignore`) and rejecting it (`Fail`). Neither policy sets `failurePolicy`, so the default applies;
+anyway (`Ignore`) and rejecting it (`Fail`). Neither policy set `failurePolicy` at first, so the default applied;
 `kubectl get validatingwebhookconfigurations` shows `Fail` for both webhooks.
 
 ## Decision
@@ -25,5 +25,5 @@ and pods that are already running are not affected.
   `ghcr.io/elxeoo` while GHCR or Sigstore is unreachable.
 - Kyverno restarts and upgrades open a short window without new pods. On AKS, more admission controller
   replicas will shorten it.
-- The policy files rely on the default, so a later Kyverno release that changed it would change this
-  behavior. Next step: set `failurePolicy: Fail` explicitly in both policies.
+- Both policies set `failurePolicy: Fail` explicitly, so a later Kyverno release that changed the default
+  would not change this behavior.
